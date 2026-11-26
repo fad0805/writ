@@ -2,6 +2,7 @@ import contextlib
 import os
 import re
 import shutil
+import threading
 import time
 
 from sqlalchemy import case
@@ -39,27 +40,29 @@ def _migrate_legacy_emoji_files():
 _EMOJI_CACHE_TTL = 60  # seconds
 
 _emoji_cache = {"data": None, "ts": 0}
+_emoji_cache_lock = threading.RLock()
+_emoji_refresh_inflight = False
 _emoji_storage = None
 _EMOJI_TOKEN_RE = re.compile(r":([a-z0-9_]+):")
 
 
 def _invalidate_emoji_cache():
-    """다음 조회 때 DB에서 다시 읽도록만 표시한다.
+    """캐시를 즉시 비우지 않고 stale 상태로만 표시한다.
 
-    원격 이모지가 추가될 때마다 전체 목록을 즉시 재생성하면, 임포트가 몰릴 때
-    매번 전체 테이블을 스캔하게 된다. 실제로 목록이 필요한 시점에 한 번만
-    재생성하는 편이 훨씬 싸다.
+    데이터가 남아 있으면 다음 요청은 이전 목록을 바로 사용하고, 전체 재생성은
+    백그라운드에서 한 번만 수행한다. 원격 이모지 임포트가 몰릴 때나 캐시 만료
+    직후 첫 게시글 발행 요청이 전체 목록 조회를 떠안지 않게 한다.
     """
-    _emoji_cache["data"] = None
-    _emoji_cache["ts"] = 0
-    _emoji_cache.pop("index", None)
-    _emoji_cache.pop("index_data", None)
+    with _emoji_cache_lock:
+        if _emoji_cache["data"] is not None:
+            _emoji_cache["ts"] = 0
+        else:
+            _emoji_cache.pop("index", None)
+            _emoji_cache.pop("index_data", None)
 
 
-def _refresh_emoji_cache_forcibly(session):
-    emojis = session.query(CustomEmoji).all()
-    # 딕셔너리 형태로 안전하게 직렬화
-    serialized = [{
+def _serialize_emoji_rows(emojis):
+    return [{
         "id": e.id,
         "keyword": e.keyword,
         "file_name": e.file_name,
@@ -69,8 +72,44 @@ def _refresh_emoji_cache_forcibly(session):
         "source_url": e.source_url or "",
         "domain": e.domain or ""
     } for e in emojis]
-    _emoji_cache["data"] = serialized
-    _emoji_cache["ts"] = time.time()
+
+
+def _refresh_emoji_cache_forcibly(session):
+    emojis = session.query(CustomEmoji).all()
+    serialized = _serialize_emoji_rows(emojis)
+    with _emoji_cache_lock:
+        _emoji_cache["data"] = serialized
+        _emoji_cache["ts"] = time.time()
+        _emoji_cache.pop("index", None)
+        _emoji_cache.pop("index_data", None)
+
+
+def warm_emoji_cache():
+    """앱 시작 시 이모지 목록을 미리 채워 첫 요청이 전체 조회를 떠안지 않게 한다."""
+    try:
+        from app.db.database import get_session
+        with get_session() as s:
+            _refresh_emoji_cache_forcibly(s)
+    except Exception:
+        pass
+
+
+def _refresh_emoji_cache_worker():
+    global _emoji_refresh_inflight
+    try:
+        warm_emoji_cache()
+    finally:
+        with _emoji_cache_lock:
+            _emoji_refresh_inflight = False
+
+
+def _schedule_emoji_cache_refresh():
+    global _emoji_refresh_inflight
+    with _emoji_cache_lock:
+        if _emoji_refresh_inflight:
+            return
+        _emoji_refresh_inflight = True
+    threading.Thread(target=_refresh_emoji_cache_worker, daemon=True).start()
 
 
 def pick_emoji_for_domain(emojis: list[dict], domain: str = "") -> dict | None:
@@ -102,35 +141,35 @@ def _emoji_url(file_name: str, domain: str = "", category: str = "") -> str:
 
 
 def _load_emojis(session):
-    """Load all emojis from DB, with simple in-memory TTL caching."""
+    """Load all emojis from DB, with TTL + stale-while-revalidate caching."""
     now = time.time()
-    if _emoji_cache["data"] is not None and now - _emoji_cache["ts"] < _EMOJI_CACHE_TTL:
-        return _emoji_cache["data"]
-    emojis = session.query(CustomEmoji).order_by(
-        case(
-            (CustomEmoji.category == "remote", 1),
-            else_=0
-        ),
-        CustomEmoji.created_at.desc()
-    ).all()
-    result = [
-        {
-            "id": e.id,
-            "keyword": e.keyword,
-            "file_name": e.file_name,
-            "category": e.category or "",
-            "aliases": e.aliases or [],
-            "url": _emoji_url(e.file_name, e.domain or "", e.category or ""),
-            "source_url": e.source_url or "",
-            "domain": e.domain or "",
-        }
-        for e in emojis
-    ]
-    _emoji_cache["data"] = result
-    _emoji_cache["ts"] = now
-    _emoji_cache.pop("index", None)
-    _emoji_cache.pop("index_data", None)
-    return result
+    data = _emoji_cache["data"]
+    if data is not None:
+        if now - _emoji_cache["ts"] < _EMOJI_CACHE_TTL:
+            return data
+        # 만료/무효화된 캐시라도 응답은 기존 목록으로 즉시 처리하고,
+        # 전체 재생성은 백그라운드에서 한 번만 수행한다.
+        _schedule_emoji_cache_refresh()
+        return data
+
+    with _emoji_cache_lock:
+        # 락을 기다리는 동안 다른 요청이 캐시를 채웠을 수 있다.
+        data = _emoji_cache["data"]
+        if data is not None:
+            return data
+        emojis = session.query(CustomEmoji).order_by(
+            case(
+                (CustomEmoji.category == "remote", 1),
+                else_=0
+            ),
+            CustomEmoji.created_at.desc()
+        ).all()
+        result = _serialize_emoji_rows(emojis)
+        _emoji_cache["data"] = result
+        _emoji_cache["ts"] = now
+        _emoji_cache.pop("index", None)
+        _emoji_cache.pop("index_data", None)
+        return result
 
 
 def emoji_keywords_in_text(text: str) -> set[str]:
@@ -141,13 +180,14 @@ def emoji_keywords_in_text(text: str) -> set[str]:
 def _emoji_index(session):
     """keyword -> 후보 이모지 목록 인덱스를 캐시한다."""
     data = _load_emojis(session)
-    index = _emoji_cache.get("index")
-    if index is not None and _emoji_cache.get("index_data") is data:
+    with _emoji_cache_lock:
+        index = _emoji_cache.get("index")
+        if index is not None and _emoji_cache.get("index_data") is data:
+            return index
+        index = {}
+        for e in data:
+            index.setdefault(e["keyword"].lower(), []).append(e)
+        _emoji_cache["index"] = index
+        _emoji_cache["index_data"] = data
         return index
-    index = {}
-    for e in data:
-        index.setdefault(e["keyword"].lower(), []).append(e)
-    _emoji_cache["index"] = index
-    _emoji_cache["index_data"] = data
-    return index
 

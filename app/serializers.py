@@ -315,7 +315,11 @@ def _post_json(p, session, user, tl_type=None,
         "quote_hidden_url": quote_hidden_url,
         "boost_of_id": p.boost_of_id,
         "quoted_post": quoted_post,
-        "_reaction_emojis": _post_reaction_emojis(session, p.id),
+        "_reaction_emojis": (
+            _post_reaction_emojis(session, p.id)
+            if any(k.startswith(":") for k in reactions)
+            else {}
+        ),
         **(({}) if _skip_emojis else {"_emojis": _post_used_emojis(p, session, reactions)}),
     }
 
@@ -342,6 +346,11 @@ def _post_used_emojis(p, session, reactions=None):
     if not needle:
         return []
 
+    # 커스텀 이모지가 없는 일반 글은 전체 이모지 목록을 읽지 않는다.
+    keywords = emoji_keywords_in_text(needle)
+    if not keywords:
+        return []
+
     author_domain = ""
     if p.author and p.author.is_remote:
         uname = (p.author.username or "").lower()
@@ -350,7 +359,7 @@ def _post_used_emojis(p, session, reactions=None):
 
     index = _emoji_index(session)
     candidates_by_kw = {}
-    for kw in emoji_keywords_in_text(needle):
+    for kw in keywords:
         candidates = index.get(kw)
         if candidates:
             candidates_by_kw[kw] = candidates

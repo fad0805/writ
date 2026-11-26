@@ -48,6 +48,41 @@ def test_emoji_keywords_in_text_only_extracts_shortcodes():
     assert emoji_keywords_in_text("") == set()
 
 
+def test_post_used_emojis_skips_catalog_for_plain_text(monkeypatch):
+    from types import SimpleNamespace
+
+    import app.serializers as serializers
+
+    post = SimpleNamespace(
+        content="일반 텍스트 게시글",
+        summary="",
+        author=SimpleNamespace(display_name="작성자", is_remote=False, username="writer"),
+        parent=None,
+    )
+
+    def _unexpected(_session):
+        raise AssertionError("plain text must not load the emoji catalog")
+
+    monkeypatch.setattr(serializers, "_emoji_index", _unexpected)
+    assert serializers._post_used_emojis(post, None) == []
+
+
+def test_invalidated_emoji_cache_serves_stale_data_without_refetch(monkeypatch):
+    from app.utils import emoji as emoji_utils
+
+    before = dict(emoji_utils._emoji_cache)
+    data = [{"keyword": "wave", "file_name": "wave.png", "url": "/wave.png", "aliases": []}]
+    emoji_utils._emoji_cache.update({"data": data, "ts": 1.0})
+    monkeypatch.setattr(emoji_utils, "_schedule_emoji_cache_refresh", lambda: None)
+    try:
+        emoji_utils._invalidate_emoji_cache()
+        assert emoji_utils._emoji_cache["data"] is data
+        assert emoji_utils._load_emojis(None) is data
+    finally:
+        emoji_utils._emoji_cache.clear()
+        emoji_utils._emoji_cache.update(before)
+
+
 def test_timeline_posts_use_authors_domain_emoji(client, auth_cookie, make_post):
     _viewer, cookies = auth_cookie("viewer")
     kitsune = _remote_user("villain", "kitsunesoba.com")

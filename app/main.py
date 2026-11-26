@@ -30,7 +30,7 @@ from app.routes.mastodon_api import MastodonAPIError, oauth_router
 from app.routes.mastodon_api import router as mastodon_api_router
 from app.routes.nodeinfo import router as nodeinfo_router
 from app.routes.streaming import router as streaming_router
-from app.utils.emoji import EMOJI_DIR, _migrate_legacy_emoji_files
+from app.utils.emoji import EMOJI_DIR, _migrate_legacy_emoji_files, warm_emoji_cache
 from app.utils.storage import _cleanup_avatars
 
 logger = logging.getLogger("writ.app")
@@ -56,6 +56,9 @@ async def lifespan(app: FastAPI):
     t4.start()
     t5 = threading.Thread(target=periodic_remote_data_cleanup, daemon=True)
     t5.start()
+    # 첫 요청이 이모지 전체 목록 조회를 떠안지 않도록 부팅 직후 백그라운드로 예열.
+    t6 = threading.Thread(target=warm_emoji_cache, daemon=True)
+    t6.start()
     _cleanup_expired_media()
     _cleanup_remote_data()
     yield
