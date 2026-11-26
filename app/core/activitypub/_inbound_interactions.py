@@ -747,8 +747,6 @@ def _handle_update(activity: dict) -> tuple[int, str]:
                                     if old:
                                         new_opt["votes_count"] = max(new_opt.get("votes_count", 0), old.get("votes_count", 0))
                                 post.poll_data = {**post.poll_data, "options": new_options}
-                    # Update emoji tags
-                    _process_emoji_tags(object_data.get("tag", []), session)
                     if (post.content or "") != old_content or (post.summary or "") != old_summary \
                             or (post.visibility or "public") != old_visibility \
                             or bool(post.is_sensitive) != old_is_sensitive:
@@ -768,6 +766,8 @@ def _handle_update(activity: dict) -> tuple[int, str]:
                             edited_at=_edited_at,
                         )
                     session.commit()
+                    if object_data.get("tag"):
+                        spawn(_process_emoji_tags, object_data.get("tag", []))
                     logger.info(
                         "[REMOTE-EDIT] Update applied post id=%s ap_id=%s actor=%s",
                         post.id, obj_id, actor_url,

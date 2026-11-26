@@ -58,16 +58,10 @@ def _background_import_emoji(url: str, keyword: str, domain: str):
         logger.error("Background emoji import failed %s: %s", keyword, e, exc_info=True)
 
 
-def _process_emoji_tags(tags: list, session):
-    """Parse Emoji tags from an ActivityPub object, download and save custom emojis safely."""
-    if not tags or not isinstance(tags, list):
-        return 0
-    added = 0
-    _storage = get_storage()
-    if not S3_ENABLED:
-        with contextlib.suppress(Exception):
-            os.makedirs(EMOJI_DIR, exist_ok=True)
-    for tag in tags:
+def _parse_emoji_candidates(tags: list) -> list[dict]:
+    candidates: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for tag in tags or []:
         if not isinstance(tag, dict) or tag.get("type") != "Emoji":
             continue
         name = tag.get("name", "")
@@ -86,86 +80,117 @@ def _process_emoji_tags(tags: list, session):
             img_url = icon
         if not img_url or not img_url.startswith("http"):
             continue
-
         emoji_id = tag.get("id", "")
         domain = urlparse(emoji_id).netloc if emoji_id else ""
-
-        existing = session.query(CustomEmoji).filter_by(keyword=keyword, domain=domain).first()
-        if existing:
+        key = (keyword, domain)
+        if key in seen:
             continue
+        seen.add(key)
+        candidates.append({"keyword": keyword, "domain": domain, "url": img_url})
+    return candidates
 
-        if not validate_url(img_url):
+
+def _emoji_exists(keyword: str, domain: str) -> bool:
+    with get_session() as s:
+        return s.query(CustomEmoji.id).filter_by(keyword=keyword, domain=domain).first() is not None
+
+
+def _download_emoji(url: str) -> tuple[str, bytes, str] | None:
+    """이모지 이미지를 내려받아 저장 가능한 형태로 만든다. DB 세션은 잡지 않는다."""
+    if not validate_url(url):
+        return None
+    resp = validated_get(url, timeout=15)
+    if resp.status_code != 200:
+        return None
+    ext = "png"
+    ct = resp.headers.get("content-type", "")
+    if "jpeg" in ct or "jpg" in ct:
+        ext = "jpg"
+    elif "webp" in ct:
+        ext = "webp"
+    elif "gif" in ct:
+        ext = "gif"
+    elif "png" in ct:
+        ext = "png"
+    else:
+        ext = resp.url.path.rsplit(".", 1)[-1].lower() if "." in resp.url.path else "png"
+        if ext not in ("png", "jpg", "jpeg", "webp", "gif"):
+            ext = "png"
+    if ext == "jpeg":
+        ext = "jpg"
+
+    tmp = Image.open(io.BytesIO(resp.content))
+    w, h = tmp.size
+    tmp.close()
+    if h > 0 and w / h > 2.0:
+        return None
+
+    if ext in ("gif", "png"):
+        file_name = f"{uuid.uuid4().hex}.{ext}"
+        data = resp.content
+        content_type = "image/gif" if ext == "gif" else "image/png"
+    else:
+        file_name = f"{uuid.uuid4().hex}.webp"
+        img: Image.Image = Image.open(io.BytesIO(resp.content))
+        img = img.convert("RGBA") if img.mode in ("RGBA", "P") else img.convert("RGB")
+        if img.width > 66 or img.height > 66:
+            img = img.resize((img.width // 2, img.height // 2), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        img.save(buf, format="WEBP", quality=100)
+        data = buf.getvalue()
+        content_type = "image/webp"
+    return file_name, data, content_type
+
+
+def _process_emoji_tags(tags: list) -> int:
+    """원격 이모지 태그를 처리한다.
+
+    네트워크 다운로드 동안 DB 세션/커넥션을 잡지 않는다. inbound 요청이 몰릴 때
+    커넥션 풀이 고갈되어 로컬 글 발행까지 막히는 문제를 피하기 위함이다.
+    """
+    candidates = _parse_emoji_candidates(tags)
+    if not candidates:
+        return 0
+    _storage = get_storage()
+    if not S3_ENABLED:
+        with contextlib.suppress(Exception):
+            os.makedirs(EMOJI_DIR, exist_ok=True)
+    remote_dir = os.path.join(EMOJI_DIR, "remote")
+    if not S3_ENABLED:
+        with contextlib.suppress(Exception):
+            os.makedirs(remote_dir, exist_ok=True)
+
+    added = 0
+    for candidate in candidates:
+        keyword = candidate["keyword"]
+        domain = candidate["domain"]
+        if _emoji_exists(keyword, domain):
             continue
         try:
-            resp = validated_get(img_url, timeout=15)
-            if resp.status_code != 200:
+            downloaded = _download_emoji(candidate["url"])
+            if not downloaded:
                 continue
-            ext = "png"
-            ct = resp.headers.get("content-type", "")
-            if "jpeg" in ct or "jpg" in ct:
-                ext = "jpg"
-            elif "webp" in ct:
-                ext = "webp"
-            elif "gif" in ct:
-                ext = "gif"
-            elif "png" in ct:
-                ext = "png"
-            else:
-                ext = resp.url.path.rsplit(".", 1)[-1].lower() if "." in resp.url.path else "png"
-                if ext not in ("png", "jpg", "jpeg", "webp", "gif"):
-                    ext = "png"
-            if ext == "jpeg":
-                ext = "jpg"
-
-            tmp = Image.open(io.BytesIO(resp.content))
-            w, h = tmp.size
-            tmp.close()
-            if h > 0 and w / h > 2.0:
-                continue
-
-            remote_dir = os.path.join(EMOJI_DIR, "remote")
+            file_name, data, content_type = downloaded
             if not S3_ENABLED:
-                with contextlib.suppress(Exception):
-                    os.makedirs(remote_dir, exist_ok=True)
-
-            if ext in ("gif", "png"):
-                file_name = f"{uuid.uuid4().hex}.{ext}"
-                file_path = os.path.join(remote_dir, file_name)
-                data = resp.content
-                content_type = "image/gif" if ext == "gif" else "image/png"
-            else:
-                file_name = f"{uuid.uuid4().hex}.webp"
-                file_path = os.path.join(remote_dir, file_name)
-                img: Image.Image = Image.open(io.BytesIO(resp.content))
-                img = img.convert("RGBA") if img.mode in ("RGBA", "P") else img.convert("RGB")
-                if img.width > 66 or img.height > 66:
-                    img = img.resize((img.width // 2, img.height // 2), Image.Resampling.LANCZOS)
-                buf = io.BytesIO()
-                img.save(buf, format="WEBP", quality=100)
-                data = buf.getvalue()
-                content_type = "image/webp"
-
-            if not S3_ENABLED:
-                try:
-                    with open(file_path, "wb") as f:
-                        f.write(data)
-                except Exception:
-                    pass
+                with contextlib.suppress(Exception), open(os.path.join(remote_dir, file_name), "wb") as f:
+                    f.write(data)
             with contextlib.suppress(Exception):
                 _storage.save(f"emojis/remote/{file_name}", data, content_type)
-            emoji = CustomEmoji(
-                keyword=keyword,
-                file_name=file_name,
-                category="remote",
-                aliases=[],
-                source_url=img_url,
-                domain=domain,
-            )
-            session.add(emoji)
-            added += 1
+            with get_session() as s:
+                if s.query(CustomEmoji.id).filter_by(keyword=keyword, domain=domain).first():
+                    continue
+                s.add(CustomEmoji(
+                    keyword=keyword,
+                    file_name=file_name,
+                    category="remote",
+                    aliases=[],
+                    source_url=candidate["url"],
+                    domain=domain,
+                ))
+                s.commit()
+                added += 1
         except Exception as e:
             logger.error("Failed to process remote emoji %s: %s", keyword, e, exc_info=True)
     if added:
-        # 커밋 전이지만 캐시만 비워 두면 다음 조회 때 한 번만 재생성된다.
         _invalidate_emoji_cache()
     return added

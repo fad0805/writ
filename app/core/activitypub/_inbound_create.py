@@ -23,6 +23,7 @@ from app.core.activitypub._utils import _get_instance_actor
 from app.core.broadcast import broadcast_post
 from app.core.eventbus import broadcast
 from app.core.push import send_push_to_user
+from app.core.threads import spawn
 from app.core.timeline_stream import broadcast_notif_sound, broadcast_refresh_notifs
 from app.db.database import get_session, username_prefix_like
 from app.models import Follow, MutedServer, Notification, Post, Tag, User, Vote
@@ -513,13 +514,10 @@ def _handle_create(activity: dict) -> tuple[int, str]:
                     ))
 
             session.commit()
-            # Process emoji tags AFTER commit (separate session for HTTP I/O)
-            try:
-                with get_session() as emoji_s:
-                    _process_emoji_tags(obj.get("tag", []), emoji_s)
-                    emoji_s.commit()
-            except Exception:
-                pass
+            # 이모지 다운로드는 응답 경로/DB 커넥션 밖에서 처리한다.
+            tags = obj.get("tag", [])
+            if tags:
+                spawn(_process_emoji_tags, tags)
             _push_notified = set()
             if reply_to_post and reply_to_post.author_id != actor_id and reply_to_post.author_id not in _push_notified:
                 _push_notified.add(reply_to_post.author_id)

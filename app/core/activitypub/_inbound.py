@@ -4,6 +4,8 @@ import logging
 import os
 from urllib.parse import urlparse
 
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 
 from app.core.activitypub._inbound_create import _handle_create
@@ -55,13 +57,27 @@ def _claim_activity(activity_id: str) -> dt.datetime | None:
     if not activity_id:
         return _utcnow()
     token = _utcnow()
-    try:
-        with get_session() as s:
-            s.add(ProcessedActivity(id=activity_id, status="processing", created_at=token))
+    with get_session() as s:
+        values = {"id": activity_id, "status": "processing", "created_at": token}
+        dialect = s.get_bind().dialect.name
+        if dialect == "postgresql":
+            stmt = pg_insert(ProcessedActivity).values(**values).on_conflict_do_nothing(index_elements=["id"])
+        elif dialect == "sqlite":
+            stmt = sqlite_insert(ProcessedActivity).values(**values).on_conflict_do_nothing(index_elements=["id"])
+        else:
+            stmt = None
+        if stmt is not None:
+            inserted = s.execute(stmt).rowcount == 1
             s.commit()
-            return token
-    except IntegrityError:
-        pass
+            if inserted:
+                return token
+        else:
+            try:
+                s.add(ProcessedActivity(**values))
+                s.commit()
+                return token
+            except IntegrityError:
+                s.rollback()
 
     cutoff = _utcnow() - _PROCESSING_TTL
     with get_session() as s:

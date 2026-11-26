@@ -86,18 +86,23 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       throw new Error(body.detail || body.error || `HTTP ${res.status}`);
     }
     return res.json();
+  } catch (err) {
+    if ((err as { name?: string })?.name === "AbortError") {
+      throw new Error("요청 시간이 초과되었습니다. 잠시 후 새로고침해 주세요.");
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function formRequest<T>(path: string, data: Record<string, unknown>): Promise<T> {
+async function formRequest<T>(path: string, data: Record<string, unknown>, timeoutMs = 15000): Promise<T> {
   const form = new FormData();
   for (const [k, v] of Object.entries(data)) {
     if (v !== undefined && v !== null) form.append(k, String(v));
   }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const csrf = getCsrfToken();
     const headers: Record<string, string> = {};
@@ -114,6 +119,11 @@ async function formRequest<T>(path: string, data: Record<string, unknown>): Prom
       throw new Error(body.detail || body.error || `HTTP ${res.status}`);
     }
     return res.json();
+  } catch (err) {
+    if ((err as { name?: string })?.name === "AbortError") {
+      throw new Error("요청 시간이 초과되었습니다. 잠시 후 새로고침해 주세요.");
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
   }
@@ -391,9 +401,9 @@ export const api = {
       `/api/posts/${id}/edits`
     ),
   createPost: (data: { content: string; summary?: string; visibility?: string; parent_id?: number; share_url?: string; media_attachments?: string; is_sensitive?: boolean; poll_options?: string; poll_expires_in?: number; link_preview?: string }) =>
-    formRequest<PostData>("/api/posts", data),
+    formRequest<PostData>("/api/posts", data, 60000),
   editPost: (id: number, data: { content: string; summary?: string }) =>
-    formRequest<PostData>(`/api/posts/${id}/edit`, data),
+    formRequest<PostData>(`/api/posts/${id}/edit`, data, 60000),
   deletePost: (id: number, keepMedia?: boolean) =>
     keepMedia
       ? formRequest<{ ok: boolean }>(`/api/posts/${id}/delete`, { keep_media: true })

@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import secrets
+import time
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
@@ -17,8 +18,8 @@ from app.core.broadcast import _broadcast_timeline
 from app.core.eventbus import broadcast
 from app.core.feed import _broadcast_federation
 from app.core.push import send_push_to_user
-from app.core.timeline_stream import broadcast_notif_sound, broadcast_refresh_notifs
 from app.core.threads import BacklogFull, BoundedThreadPoolExecutor
+from app.core.timeline_stream import broadcast_notif_sound, broadcast_refresh_notifs
 from app.db.database import get_session
 from app.db.mention_resolver import resolve_handles_to_ids
 from app.models import Notification, Post, User
@@ -96,6 +97,7 @@ def _do_create_post(
     dm_target_id, share_url, media_attachments, is_sensitive,
     poll_options, poll_expires_in, link_preview,
 ):
+    started = time.perf_counter()
     quote_of_ap_id = ""
     quote_of_id = None
     pending_quote_url = None
@@ -141,6 +143,7 @@ def _do_create_post(
                 if vis_order.get(parent_vis, 0) > vis_order.get(visibility, 0):
                     visibility = parent_vis
 
+    db_started = time.perf_counter()
     with get_session() as s:
         _author = s.query(User).filter_by(id=user_id).first()
         if not _author:
@@ -202,6 +205,12 @@ def _do_create_post(
             if parent:
                 post.in_reply_to_ap_id = parent.ap_id or ""
         s.commit()
+        _db_elapsed = time.perf_counter() - db_started
+        if _db_elapsed > 1.0:
+            logger.warning(
+                "post-create slow DB phase: %.2fs (user=%s post=%s)",
+                _db_elapsed, user_id, post.id,
+            )
 
         def _create_notifications_and_broadcast():
             try:
@@ -274,6 +283,19 @@ def _do_create_post(
         except Exception as e:
             logger.error("Failed to broadcast new_post event: %s", e, exc_info=True)
 
+        json_started = time.perf_counter()
         pj = _post_json(post, s, _author)
+        _json_elapsed = time.perf_counter() - json_started
+        if _json_elapsed > 1.0:
+            logger.warning(
+                "post-create slow serialize phase: %.2fs (user=%s post=%s)",
+                _json_elapsed, user_id, post.id,
+            )
         _submit_post_followup(_broadcast_timeline, pj, user_id, visibility)
+        _total_elapsed = time.perf_counter() - started
+        if _total_elapsed > 3.0:
+            logger.warning(
+                "post-create slow total: %.2fs (user=%s post=%s, db=%.2fs, json=%.2fs)",
+                _total_elapsed, user_id, post.id, _db_elapsed, _json_elapsed,
+            )
         return pj

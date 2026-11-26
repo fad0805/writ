@@ -192,6 +192,9 @@ def _fetch_remote_post(url: str, signer: User, session, _depth=0, refresh_existi
         return None
 
     obj = data.get("object", data) if isinstance(data, dict) else {}
+    # 이모지 다운로드는 네트워크 I/O라서 DB 세션을 잡은 채 수행하지 않는다.
+    if isinstance(obj, dict) and obj.get("tag"):
+        spawn(_process_emoji_tags, obj.get("tag", []))
     if not isinstance(obj, dict):
         logger.debug("[FETCH-POST] obj not dict url=%s", url)
         return None
@@ -340,7 +343,6 @@ def _fetch_remote_post(url: str, signer: User, session, _depth=0, refresh_existi
         # 본문에 남은 인용 링크(RE: / quote-inline span / 인용 URL) 제거 — 인용 카드와 중복 렌더링 방지
         content = _strip_quote_link(content, quote_url)
 
-    _process_emoji_tags(obj.get("tag", []), session)
     session.flush()
 
     raw_attachments = obj.get("attachment", [])

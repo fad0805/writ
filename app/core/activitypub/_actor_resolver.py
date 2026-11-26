@@ -358,11 +358,8 @@ def _resolve_actor(actor_url: str, force_refresh: bool = False, sign_as: User | 
             existing.remote_followers_count = _dl_followers
             existing.remote_following_count = _dl_following
             session.commit()
-            if not lightweight:
-                # Process emoji tags AFTER session closes to avoid holding connection during HTTP
-                with get_session() as emoji_s:
-                    _process_emoji_tags(data.get("tag", []), emoji_s)
-                    emoji_s.commit()
+            if not lightweight and data.get("tag"):
+                spawn(_process_emoji_tags, data.get("tag", []))
             result_user = existing
 
         # Also check by username in case remote_url is missing/stale
@@ -383,9 +380,8 @@ def _resolve_actor(actor_url: str, force_refresh: bool = False, sign_as: User | 
                 by_username.remote_following_count = _dl_following
                 session.commit()
                 if not lightweight:
-                    with get_session() as emoji_s:
-                        _process_emoji_tags(data.get("tag", []), emoji_s)
-                        emoji_s.commit()
+                    if data.get("tag"):
+                        spawn(_process_emoji_tags, data.get("tag", []))
                     result_user = by_username
 
         if result_user is None:
@@ -420,10 +416,8 @@ def _resolve_actor(actor_url: str, force_refresh: bool = False, sign_as: User | 
             session.add(user)
             session.flush()
             session.commit()
-            if not lightweight:
-                with get_session() as emoji_s:
-                    _process_emoji_tags(data.get("tag", []), emoji_s)
-                    emoji_s.commit()
+            if not lightweight and data.get("tag"):
+                spawn(_process_emoji_tags, data.get("tag", []))
             result_user = user
 
     if _pinned_ap_ids is not None:
