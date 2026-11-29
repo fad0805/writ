@@ -873,6 +873,80 @@ with get_session() as s:
         print(f"\nremote parent: {p.in_reply_to_ap_id}")
 PYEOF
 
+elif [ "$1" = "check-post-raw" ]; then
+  post_arg="${2:-}"
+  if [ -z "$post_arg" ]; then
+    echo "사용법: ./gogo.sh check-post-raw [post_id|ap_id]" >&2
+    echo "원격 글은 AP 원본 JSON을 가공 없이 출력합니다. 로컬 글은 DB 저장본만 출력합니다." >&2
+    exit 1
+  fi
+  docker compose exec -T -e POST_ARG="$post_arg" -e OWN_USER="$OWN_USER" api python3 <<'PYEOF'
+import json
+import os
+import sys
+
+from app.core.activitypub import _ap_fetch, _get_instance_actor
+from app.db.database import get_session
+from app.models import Post, User
+
+arg = os.environ.get("POST_ARG", "").strip()
+own_user = os.environ.get("OWN_USER", "").strip()
+
+
+def _lookup(s):
+    try:
+        return s.query(Post).get(int(arg))
+    except ValueError:
+        return s.query(Post).filter_by(ap_id=arg).first()
+
+
+with get_session() as s:
+    post = _lookup(s)
+    if not post:
+        print("post not found")
+        sys.exit(1)
+    if post.boost_of_id:
+        print(f"boost pointer id={post.id} -> original id={post.boost_of_id}")
+        post = s.query(Post).get(post.boost_of_id)
+        if not post:
+            print("original post not found")
+            sys.exit(1)
+
+    author = s.query(User).get(post.author_id)
+    print(f"post id={post.id} number={post.number} deleted={post.is_deleted}")
+    print(f"author={author.username if author else '?'} (remote={author.is_remote if author else '?'})")
+    print(f"ap_id={post.ap_id}")
+    print(f"stored visibility={post.visibility} is_dm={post.is_dm}")
+    print()
+
+    if not author or not author.is_remote:
+        print("로컬 글: 수신 원본 JSON이 없습니다. 아래는 DB 저장본(content)입니다.")
+        print("--- stored content ---")
+        print(post.content or "")
+        sys.exit(0)
+
+    if not post.ap_id or not post.ap_id.startswith("http"):
+        print("원격 글이지만 ap_id가 없어 원본을 가져올 수 없습니다.")
+        print("--- stored content ---")
+        print(post.content or "")
+        sys.exit(1)
+
+    owner = None
+    if own_user:
+        owner = s.query(User).filter_by(username=own_user, is_remote=False).first()
+    signer = owner or _get_instance_actor(s)
+
+    print(f"fetching raw object: {post.ap_id}")
+    try:
+        data = _ap_fetch(post.ap_id, signer)
+    except Exception as e:
+        print(f"remote fetch failed: {e}")
+        sys.exit(1)
+
+    print("--- raw ActivityPub JSON (unprocessed) ---")
+    print(json.dumps(data, indent=2, ensure_ascii=False))
+PYEOF
+
 elif [ "$1" = "check-remote-edit" ]; then
   post_arg="${2:-}"
   if [ -z "$post_arg" ]; then
@@ -2135,6 +2209,7 @@ else
   echo "  archive-reset   - 특정 계정의 아카이브 기록/파일 삭제로 주 1회 제한 초기화 (예: ./gogo.sh archive-reset $OWN_USER)"
   echo "  archive-debug   - 특정 계정의 포스트 미디어 URL/저장소 해석 결과와 ZIP 포함 내역 출력 (예: ./gogo.sh archive-debug $OWN_USER)"
   echo "  purge-shadows   - 자기 도메인을 가리키는 그림자 원격 유저 삭제"
+  echo "  check-post-raw  - 원격 글의 AP 원본 JSON을 가공 없이 출력 (로컬 글은 DB 저장본). 예: ./gogo.sh check-post-raw <post_id|ap_id>"
   echo "  check-remote-edit - 원격 게시글과 로컬 내용을 비교 (Update 수신 여부 확인용). 예: ./gogo.sh check-remote-edit <post_id|ap_id>"
   echo "  refresh-remote-post - 원격 게시글을 강제로 재조회해 수정내용 반영. 예: ./gogo.sh refresh-remote-post <post_id|ap_id>"
   echo "  check-custom-fields - 원격 액터의 attachment/custom_fields 확인 (예: ./gogo.sh check-custom-fields https://$PEER_DOMAIN/users/$OWN_USER)"
