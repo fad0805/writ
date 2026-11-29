@@ -931,18 +931,62 @@ with get_session() as s:
         print(post.content or "")
         sys.exit(1)
 
-    owner = None
+    # 원격 서버가 서명된 fetch만 허용하는 경우가 많으므로, 서명 가능한 로컬
+    # 액터를 순서대로 시도한다. DM은 수신자(mentioned_user_ids)로 서명해야
+    # 200이 나오는 경우가 있어 OWN_USER 하나로는 부족하다.
+    candidates = []
     if own_user:
-        owner = s.query(User).filter_by(username=own_user, is_remote=False).first()
-    signer = owner or _get_instance_actor(s)
-
-    print(f"fetching raw object: {post.ap_id}")
+        candidates.append(s.query(User).filter_by(username=own_user, is_remote=False).first())
+    for uid in post.mentioned_user_ids or []:
+        try:
+            uid = int(uid)
+        except (TypeError, ValueError):
+            continue
+        candidates.append(s.query(User).get(uid))
     try:
-        data = _ap_fetch(post.ap_id, signer)
+        candidates.append(_get_instance_actor(s))
     except Exception as e:
-        print(f"remote fetch failed: {e}")
+        print(f"instance actor lookup failed: {e}")
+
+    signers = []
+    seen_ids = set()
+    for u in candidates:
+        if u is None or u.is_remote or u.id in seen_ids:
+            continue
+        seen_ids.add(u.id)
+        signers.append(u)
+
+    if not signers:
+        print("서명에 사용할 로컬 액터가 없습니다. .env.production의 WRIT_USER를 확인하세요.")
         sys.exit(1)
 
+    data = None
+    used = None
+    for signer in signers:
+        print(f"fetching raw object as @{signer.username}: {post.ap_id}")
+        try:
+            data = _ap_fetch(post.ap_id, signer)
+        except Exception as e:
+            print(f"  -> fetch error: {e}")
+            data = None
+        if isinstance(data, dict):
+            used = signer
+            break
+        print("  -> no raw object (404/401 or non-JSON)")
+
+    if not isinstance(data, dict):
+        print()
+        print("원본 AP 객체를 가져오지 못했습니다.")
+        print("DM(mention 전용 글)은 상대 서버가 재조회를 거부하는 경우가 많습니다.")
+        print("수신 당시 원본 JSON은 저장되지 않으므로 아래 DB 저장본만 확인할 수 있습니다.")
+        print("--- stored metadata ---")
+        print(f"id={post.id} ap_id={post.ap_id} visibility={post.visibility} is_dm={post.is_dm}")
+        print(f"mentioned_user_ids={post.mentioned_user_ids}")
+        print("--- stored content ---")
+        print(post.content or "")
+        sys.exit(1)
+
+    print(f"raw fetched as @{used.username}")
     print("--- raw ActivityPub JSON (unprocessed) ---")
     print(json.dumps(data, indent=2, ensure_ascii=False))
 PYEOF
