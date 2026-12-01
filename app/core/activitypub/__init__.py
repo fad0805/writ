@@ -6,6 +6,8 @@ Public API (importable from app.core.activitypub):
 from app.core.activitypub._cleanup import (
     _cleanup_expired_media,
     _cleanup_remote_data,
+    _purge_gone_remote_actor,
+    _purge_remote_user,
 )
 from app.core.activitypub._collections import (
     get_featured,
@@ -22,6 +24,7 @@ from app.core.activitypub._fetch import (
     _background_fetch_outbox,
     _extract_custom_fields,
     _fetch_actor_json_signed,
+    _fetch_actor_status,
     _fetch_and_save_ap_object,
     _fetch_ap_json,
     _fetch_remote_count,
@@ -33,6 +36,8 @@ from app.core.activitypub._fetch import (
 from app.core.activitypub._inbound import (
     _broadcast_emoji_list,
     _build_reactions,
+    _claim_activity,
+    _finish_activity,
     _handle_accept,
     _handle_announce,
     _handle_block,
@@ -46,8 +51,6 @@ from app.core.activitypub._inbound import (
     _handle_undo,
     _handle_update,
     _handle_vote,
-    _claim_activity,
-    _finish_activity,
     _inbox_executor,
     _is_activity_processed,
     _mark_activity_processed,

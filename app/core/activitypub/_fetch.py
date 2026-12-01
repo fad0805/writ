@@ -7,6 +7,7 @@ from app.core.activitypub._fetch_actor import (  # noqa: F401
 )
 from app.core.activitypub._fetch_http import (  # noqa: F401
     _fetch_actor_json_signed,
+    _fetch_actor_status,
     _fetch_ap_json,
     _safe_httpx_get,
 )

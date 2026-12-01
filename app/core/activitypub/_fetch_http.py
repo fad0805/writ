@@ -8,7 +8,7 @@ import httpx
 
 from app.config.settings import SECRET_KEY
 from app.utils.crypto import get_private_key, sign_string
-from app.utils.http import WRIT_USER_AGENT, safe_fetch, validate_url
+from app.utils.http import WRIT_USER_AGENT, safe_fetch, safe_fetch_status, validate_url
 
 logger = logging.getLogger("writ.activitypub")
 
@@ -38,6 +38,28 @@ def _fetch_ap_json(url, headers=None, timeout=10, _depth=0):
         return None
 
 
+def _actor_request_headers(actor_url: str, sign_as=None) -> dict:
+    """Build actor-fetch headers, signing the request when a signer is given."""
+    parsed = urlparse(actor_url)
+    headers = {
+        "Accept": "application/activity+json",
+        "User-Agent": WRIT_USER_AGENT,
+    }
+    if sign_as is not None:
+        date = datetime.datetime.now(datetime.UTC).strftime("%a, %d %b %Y %H:%M:%S GMT")
+        created = int(time.time())
+        ss = f"(request-target): get {parsed.path}\nhost: {parsed.netloc}\ndate: {date}\n(created): {created}"
+        priv = get_private_key(sign_as, SECRET_KEY)
+        sig = sign_string(ss, priv)
+        headers["Signature"] = (
+            f'keyId="{sign_as.actor_uri()}#main-key",algorithm="hs2019",'
+            f'created="{created}",headers="(request-target) host date (created)",signature="{sig}"'
+        )
+        headers["Date"] = date
+        headers["Host"] = parsed.netloc
+    return headers
+
+
 def _fetch_actor_json_signed(actor_url: str, sign_as=None) -> dict | None:
     """Fetch a remote actor document with an HTTP signature.
 
@@ -47,25 +69,25 @@ def _fetch_actor_json_signed(actor_url: str, sign_as=None) -> dict | None:
     if not actor_url:
         return None
     try:
-        parsed = urlparse(actor_url)
-        headers = {
-            "Accept": "application/activity+json",
-            "User-Agent": WRIT_USER_AGENT,
-        }
-        if sign_as is not None:
-            date = datetime.datetime.now(datetime.UTC).strftime("%a, %d %b %Y %H:%M:%S GMT")
-            created = int(time.time())
-            ss = f"(request-target): get {parsed.path}\nhost: {parsed.netloc}\ndate: {date}\n(created): {created}"
-            priv = get_private_key(sign_as, SECRET_KEY)
-            sig = sign_string(ss, priv)
-            headers["Signature"] = (
-                f'keyId="{sign_as.actor_uri()}#main-key",algorithm="hs2019",'
-                f'created="{created}",headers="(request-target) host date (created)",signature="{sig}"'
-            )
-            headers["Date"] = date
-            headers["Host"] = parsed.netloc
+        headers = _actor_request_headers(actor_url, sign_as)
         data = _fetch_ap_json(actor_url, headers=headers)
         return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _fetch_actor_status(actor_url: str, sign_as=None, timeout: int = 10) -> int | None:
+    """Return the HTTP status for a remote actor URL (None if unreachable).
+
+    Used by the periodic worker to recognise ActivityPub ``410 Gone`` tombstone
+    responses. Other errors (timeouts, 401, 5xx, redirects) are deliberately not
+    treated as deletion signals.
+    """
+    if not actor_url:
+        return None
+    try:
+        headers = _actor_request_headers(actor_url, sign_as)
+        return safe_fetch_status(actor_url, timeout=timeout, headers=headers)
     except Exception:
         return None
 
