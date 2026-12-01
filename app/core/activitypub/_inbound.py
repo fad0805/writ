@@ -4,8 +4,7 @@ import logging
 import os
 from urllib.parse import urlparse
 
-from sqlalchemy.exc import IntegrityError
-
+from app.core.activitypub._inbound_common import _insert_processed_activity
 from app.core.activitypub._inbound_create import _handle_create
 from app.core.activitypub._inbound_follow import _handle_accept, _handle_follow, _handle_reject
 from app.core.activitypub._inbound_interactions import (
@@ -55,13 +54,11 @@ def _claim_activity(activity_id: str) -> dt.datetime | None:
     if not activity_id:
         return _utcnow()
     token = _utcnow()
-    try:
-        with get_session() as s:
-            s.add(ProcessedActivity(id=activity_id, status="processing", created_at=token))
+    with get_session() as s:
+        if _insert_processed_activity(s, activity_id, status="processing", created_at=token):
             s.commit()
             return token
-    except IntegrityError:
-        pass
+        s.rollback()
 
     cutoff = _utcnow() - _PROCESSING_TTL
     with get_session() as s:
@@ -120,16 +117,12 @@ def _mark_activity_processed(activity_id: str):
     """기존 호출부용: 활동을 완료 상태로 기록한다."""
     if not activity_id:
         return
-    try:
-        with get_session() as s:
-            s.add(ProcessedActivity(id=activity_id, status="done"))
-            s.commit()
-    except IntegrityError:
-        with get_session() as s:
+    with get_session() as s:
+        if not _insert_processed_activity(s, activity_id, status="done"):
             s.query(ProcessedActivity).filter_by(id=activity_id).update(
                 {"status": "done"}, synchronize_session=False
             )
-            s.commit()
+        s.commit()
 
 
 async def _submit_inbox(activity: dict) -> tuple[int, str]:

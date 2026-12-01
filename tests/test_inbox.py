@@ -125,6 +125,24 @@ def test_mark_and_check_processed():
     assert _is_activity_processed(activity_id) is False
     _mark_activity_processed(activity_id)
     assert _is_activity_processed(activity_id) is True
+    # 중복 배달이 와도 pkey 충돌 예외 없이 완료 상태를 유지한다.
+    _mark_activity_processed(activity_id)
+    assert _is_activity_processed(activity_id) is True
+
+
+def test_processed_activity_insert_is_silent_on_conflict():
+    from app.core.activitypub._inbound_common import _insert_processed_activity
+
+    activity_id = "http://example.test/activities/conflict"
+    with get_session() as s:
+        assert _insert_processed_activity(s, activity_id, status="processing") is True
+        assert _insert_processed_activity(s, activity_id, status="done") is False
+        s.commit()
+
+    with get_session() as s:
+        row = s.query(ProcessedActivity).filter_by(id=activity_id).first()
+    assert row is not None
+    assert row.status == "processing"
 
 
 def test_claim_is_atomic_and_retryable():

@@ -1,15 +1,56 @@
+import datetime as dt
 import html
 import json
 import logging
 import re
 
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
 from app.core.push import send_push_to_user
 from app.core.timeline_stream import broadcast_notif_sound
-from app.models import Notification, User
+from app.models import Notification, ProcessedActivity, User
 from app.utils.emoji import _load_emojis
 from app.utils.reactions import build_reactions_map
 
 logger = logging.getLogger("writ.activitypub")
+
+
+def _insert_processed_activity(
+    session,
+    activity_id: str,
+    *,
+    status: str = "done",
+    created_at=None,
+) -> bool:
+    """Insert a processed_activities row without logging a duplicate-key error.
+
+    Concurrent inbox deliveries race on the primary key. A plain INSERT would
+    raise IntegrityError even though the caller handles it, and PostgreSQL writes
+    an ERROR line to the server log for every conflict. ON CONFLICT DO NOTHING
+    makes the race silent and returns whether this caller actually inserted.
+    """
+    if not activity_id:
+        return False
+    values = {
+        "id": activity_id,
+        "status": status,
+        "created_at": created_at or dt.datetime.now(dt.UTC),
+    }
+    dialect = session.get_bind().dialect.name
+    if dialect == "postgresql":
+        stmt = pg_insert(ProcessedActivity).values(**values).on_conflict_do_nothing(
+            index_elements=[ProcessedActivity.id]
+        )
+    elif dialect == "sqlite":
+        stmt = sqlite_insert(ProcessedActivity).values(**values).on_conflict_do_nothing(
+            index_elements=[ProcessedActivity.id]
+        )
+    else:
+        session.add(ProcessedActivity(**values))
+        session.flush()
+        return True
+    return session.execute(stmt).rowcount == 1
 
 
 def _broadcast_emoji_list(session):
