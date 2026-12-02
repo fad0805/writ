@@ -143,6 +143,36 @@ def safe_fetch(url, timeout=10, max_size=5*1024*1024, headers=None):
         client.close()
 
 
+def safe_fetch_status(url, timeout=10, headers=None):
+    """Return the HTTP status for a safe GET without downloading the body.
+
+    Unlike ``safe_fetch`` this keeps non-200 responses, which lets callers
+    distinguish "gone" (410) from a transient network error. SSRF validation and
+    federation checks are identical. Returns ``None`` when the request could not
+    be made safely.
+    """
+    if not validate_url(url):
+        return None
+    domain = urlparse(url).hostname or ""
+    if not federation_allowed(domain):
+        logger.info("Federation blocked for domain: %s", domain)
+        return None
+    client = httpx.Client(follow_redirects=True, timeout=timeout)
+    original_send = client.send
+    def _validated_send(request, **kwargs):
+        if validate_url(str(request.url)):
+            return original_send(request, **kwargs)
+        raise httpx.InvalidURL(f"Blocked redirect to {request.url}")
+    client.send = _validated_send
+    try:
+        with client.stream("GET", url, headers=headers or {}) as resp:
+            return resp.status_code
+    except Exception:
+        return None
+    finally:
+        client.close()
+
+
 def validated_get(url: str, headers: dict | None = None, timeout: int = 15, max_redirects: int = 5, max_size: int = 30 * 1024 * 1024):
     """HTTP GET with SSRF-safe redirect validation and bounded response body size."""
     if not validate_url(url):

@@ -107,6 +107,48 @@ def test_remote_post_accepts_legit_mention_name():
     assert "@friend" in html
 
 
+def test_remote_dm_mention_prefers_domain_from_full_handle():
+    # 같은 username(siarte)이 두 도메인에 있는 DM. 본문에는 writ만 멘션됐는데
+    # Mention 태그 순서 때문에 daydream으로 바뀌면 안 된다.
+    post = {
+        "id": "https://misskey.example/notes/1",
+        "attributedTo": "https://misskey.example/users/actor",
+        "object": {
+            "type": "Note",
+            "tag": [
+                {"type": "Mention", "name": "@siarte@daydream.ink", "href": "https://daydream.ink/users/1"},
+                {"type": "Mention", "name": "@siarte@writ.daydream.ink", "href": "https://writ.daydream.ink/users/2"},
+            ],
+        },
+    }
+    content = (
+        '<p><a href="https://writ.daydream.ink/@siarte" class="u-url mention">'
+        '@siarte@writ.daydream.ink</a> DM</p>'
+    )
+    html = process_remote_post(content, post)
+    assert "@siarte@writ.daydream.ink" in html
+    assert "@siarte@daydream.ink" not in html
+
+
+def test_remote_dm_short_handle_uses_href_domain():
+    # 본문 링크 텍스트가 짧은 핸들(@siarte)이면 href 호스트를 기준으로 고른다.
+    post = {
+        "id": "https://misskey.example/notes/2",
+        "attributedTo": "https://misskey.example/users/actor",
+        "object": {
+            "type": "Note",
+            "tag": [
+                {"type": "Mention", "name": "@siarte@daydream.ink", "href": "https://daydream.ink/users/1"},
+                {"type": "Mention", "name": "@siarte@writ.daydream.ink", "href": "https://writ.daydream.ink/users/2"},
+            ],
+        },
+    }
+    content = '<p><a href="https://writ.daydream.ink/@siarte" class="u-url mention">@siarte</a> DM</p>'
+    html = process_remote_post(content, post)
+    assert "@siarte@writ.daydream.ink" in html
+    assert "@siarte@daydream.ink" not in html
+
+
 def test_remote_span_content_not_turned_into_img():
     # Misskey notes wrap text in <span>; the serializer must keep the text
     # instead of collapsing the node into a bare <img>.

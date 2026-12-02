@@ -14,6 +14,7 @@ from app.core.activitypub import (
     _cleanup_remote_data,
     _deliver_sync_with_error,
     _get_instance_actor,
+    _purge_gone_remote_actor,
     _resolve_actor,
     _send_delete_post,
 )
@@ -31,6 +32,7 @@ from app.models import (
     Vote,
 )
 from app.utils.crypto import decrypt_key, sign_string
+from app.utils.log import log_admin_action
 from app.utils.media_refs import (
     collect_referenced_media_keys,
     delete_media_urls_if_unreferenced,
@@ -172,11 +174,17 @@ def _server_busy():
 
 
 def refresh_remote_profiles():
-    """Periodically refresh remote user profiles (avatar, bio, pinned posts).
+    """Refresh profiles and remove remote accounts that return HTTP 410 Gone.
 
     Refreshes a small batch of the least-recently-refreshed remote users, but
     only when the server is idle. Each user is re-attempted at most once every
-    ~24 hours, so remote profile changes get picked up over time without load."""
+    ~24 hours, so remote profile changes get picked up over time without load.
+
+    When a refresh fails, the actor URL is probed once more. Only a definite
+    ``410 Gone`` deletes the local copy (the account and its posts); timeouts,
+    401/403, 404, and 5xx responses are treated as transient and leave data
+    intact.
+    """
     REFRESH_STALE_SECONDS = 24 * 3600  # 24시간마다 갱신 시도
     CHECK_INTERVAL_SECONDS = 3600
     BATCH_SIZE = 50
@@ -208,6 +216,20 @@ def refresh_remote_profiles():
                 try:
                     refreshed = _resolve_actor(remote_url, force_refresh=True, sign_as=signer)
                     logger.info("refresh_remote_profiles: refreshed %s -> %s", uname, "ok" if refreshed else "failed")
+                    # Only when the normal resolve fails do we pay for a second
+                    # request to distinguish "gone" from a transient failure.
+                    if not refreshed and _purge_gone_remote_actor(uid, remote_url, sign_as=signer):
+                        logger.info("refresh_remote_profiles: purged gone actor %s (%s)", uname, remote_url)
+                        log_admin_action(
+                            None,
+                            "system",
+                            "remote_actor_auto_purge",
+                            target_type="user",
+                            target_id=uid,
+                            target_username=uname,
+                            details=f"410 Gone: {remote_url}",
+                        )
+                        continue
                 except Exception as e:
                     logger.warning("refresh_remote_profiles: failed %s: %s", uname, e)
                 # Mark as attempted so unreachable servers aren't retried too often

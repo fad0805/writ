@@ -12,6 +12,7 @@ from app.core.activitypub._fetch import _fetch_remote_post, _resolve_actor
 from app.core.activitypub._inbound_common import (
     _broadcast_emoji_list,
     _build_reactions,
+    _insert_processed_activity,
     _notify_admins,
     _sanitize_reaction,
 )
@@ -34,7 +35,6 @@ from app.models import (
     Like,
     Notification,
     Post,
-    ProcessedActivity,
     Report,
     User,
     UserBlock,
@@ -229,13 +229,11 @@ def _handle_announce(activity: dict) -> tuple[int, str]:
     if activity_id:
         try:
             with get_session() as _pa_s:
-                _pa_s.add(ProcessedActivity(id=activity_id))
+                # 라우트(inbox)가 이미 processed_activities에 넣고 진입하므로
+                # 대부분 중복이다. 조용히 무시하되, 실제 부스트 생성은 아래
+                # Boost 존재 확인으로 중복을 막는다.
+                _insert_processed_activity(_pa_s, activity_id)
                 _pa_s.commit()
-        except IntegrityError:
-            # 라우트(inbox)가 이미 processed_activities에 넣고 진입하므로 여기서
-            # 중복이라도 실제 부스트 생성은 여전히 필요하다. 조기 반환하면 리모트
-            # 부스트가 영영 저장되지 않는다 (아래 Boost 존재 확인으로 중복 방지).
-            pass
         except Exception:
             pass
 

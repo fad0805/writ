@@ -57,6 +57,79 @@ def _is_non_mention_context(node) -> bool:
     ))
 
 
+def _split_handle(value: str) -> tuple[str, str]:
+    """'@user' / '@user@domain'을 (user, domain)으로 분리한다."""
+    v = (value or "").strip().lstrip("@").lower()
+    if not v:
+        return "", ""
+    if "@" in v:
+        user, domain = v.split("@", 1)
+        # 포트가 붙은 도메인은 호스트 비교를 위해 정규화한다.
+        if ":" in domain:
+            domain = (urlparse(f"//{domain}").hostname or domain).lower()
+        return user, domain
+    return v, ""
+
+
+def _href_identity(href: str) -> tuple[str, str]:
+    """AP/웹 액터 URL에서 (hostname, path의 username)을 뽑는다."""
+    if not href or not href.lower().startswith(("http://", "https://")):
+        return "", ""
+    parsed = urlparse(href)
+    host = (parsed.hostname or "").lower()
+    m = re.match(r"^/(?:@|users/)([^/]+)", parsed.path or "", re.IGNORECASE)
+    path_user = ""
+    if m:
+        path_user = unquote(m.group(1)).lstrip("@").split("@")[0].lower()
+    return host, path_user
+
+
+def _match_mention(text: str, href: str, names: list[str]) -> str | None:
+    """본문 링크에 해당하는 Mention name을 고른다.
+
+    같은 username을 쓰는 유저가 여러 도메인에 있으면 username만으로 매칭할 때
+    첫 번째 Mention 태그가 잘못 선택된다(예: DM 수신인 두 명 중 엉뚱한 도메인).
+    전체 핸들이 있으면 정확히 일치하는 것을, 짧은 핸들이면 href 호스트와
+    도메인이 일치하는 것을 우선한다.
+    """
+    text_user, text_domain = _split_handle(text)
+    if not text_user:
+        return None
+    href_host, _href_user = _href_identity(href)
+
+    # 1) 본문에 전체 핸들이 있으면 해당 도메인의 Mention만 사용한다.
+    if text_domain:
+        for name in names:
+            user, domain = _split_handle(name)
+            if user == text_user and domain == text_domain:
+                return name
+        # name에 도메인이 생략된 경우에만 href 호스트로 보완한다.
+        for name in names:
+            user, domain = _split_handle(name)
+            if user == text_user and not domain and href_host == text_domain:
+                return name
+        return None
+
+    # 2) 짧은 핸들(@user)이면 href 호스트와 도메인이 같은 Mention을 우선.
+    if href_host:
+        for name in names:
+            user, domain = _split_handle(name)
+            if user == text_user and domain == href_host:
+                return name
+
+    # 3) 도메인이 없는 Mention name.
+    for name in names:
+        user, domain = _split_handle(name)
+        if user == text_user and not domain:
+            return name
+
+    # 4) 같은 username Mention이 하나뿐일 때만 마지막 폴백.
+    same_user = [name for name in names if _split_handle(name)[0] == text_user]
+    if len(same_user) == 1:
+        return same_user[0]
+    return None
+
+
 def extract_mentions_from_local_html(text: str) -> list[dict]:
     """로컬 본문의 텍스트 노드에서만 멘션을 추출한다.
 
@@ -178,22 +251,11 @@ def process_remote_post(sanitized_content: str, post: dict) -> str:
     for a_tag in soup.find_all("a"):
         text = a_tag.get_text().strip()
         raw_href = str(a_tag.get("href", "") or "").strip()
-        raw_username = text.lstrip('@').lower()
-        href_lower = raw_href.lower()
 
-        # 멘션 매칭
-        is_mention_matched = False
-        matched_uid = None
-        for uid in mentioned_user_ids:
-            uid_lower = uid.lower()
-            pure_username = uid_lower.lstrip('@').split('@')[0]
-            if (raw_username == pure_username or uid_lower == text.lower() or
-                pure_username in href_lower or uid_lower in href_lower):
-                is_mention_matched = True
-                matched_uid = uid
-                break
+        # 멘션 매칭: username이 같아도 도메인/href가 일치하는 Mention을 고른다.
+        matched_uid = _match_mention(text, raw_href, mentioned_user_ids)
 
-        if is_mention_matched and matched_uid:
+        if matched_uid:
             # name 필드에 도메인이 없을 경우 href URL에서 추출
             # (Mastodon 등 같은 인스턴스 사용자 Mention 시 name이 @user 형태로 옴)
             if '@' not in matched_uid.lstrip('@') and raw_href.startswith('http'):

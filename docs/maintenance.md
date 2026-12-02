@@ -83,7 +83,7 @@ api 컨테이너 안에서 함께 실행되는 작업들입니다.
 | delivery worker | 30초 | 연합 서버로의 활동 전달(PendingDelivery). 최대 7회 재시도. |
 | auto-delete | 1시간 (`AUTO_DELETE_INTERVAL_SECONDS`) | 만료된 글 하드 삭제 (기간 설정한 사용자 대상). 서버 부하 시 해당 주기 건너뛰고 다음 주기에 이어서 처리. |
 | orphan media cleanup | 매일 3시 | 참조가 없는 `uploads/media/` 파일 정리 (`ORPHAN_MEDIA_MIN_AGE_DAYS` 기준). |
-| remote profile refresh | 매시간 | 원격 사용자 프로필(아바타, 소개 등) 갱신. 서버가 한가할 때만, 사용자당 3일 간격. |
+| remote profile refresh | 매시간 | 원격 사용자 프로필(아바타, 소개 등) 갱신. 서버가 한가할 때만, 사용자당 24시간 간격. 이때 액터 URL이 **410 Gone**이면 해당 원격 계정과 글/상호작용을 자동 삭제합니다. 404·타임아웃·5xx는 삭제하지 않습니다. |
 
 ## 문제 해결
 

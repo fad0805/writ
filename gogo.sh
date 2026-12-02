@@ -873,6 +873,303 @@ with get_session() as s:
         print(f"\nremote parent: {p.in_reply_to_ap_id}")
 PYEOF
 
+elif [ "$1" = "check-post-raw" ]; then
+  post_arg="${2:-}"
+  if [ -z "$post_arg" ]; then
+    echo "사용법: ./gogo.sh check-post-raw [post_id|ap_id]" >&2
+    echo "원격 글은 AP 원본 JSON을 가공 없이 출력합니다. 로컬 글은 DB 저장본만 출력합니다." >&2
+    exit 1
+  fi
+  docker compose exec -T -e POST_ARG="$post_arg" -e OWN_USER="$OWN_USER" api python3 <<'PYEOF'
+import json
+import os
+import sys
+
+from app.core.activitypub import _ap_fetch, _get_instance_actor
+from app.db.database import get_session
+from app.models import Post, User
+
+arg = os.environ.get("POST_ARG", "").strip()
+own_user = os.environ.get("OWN_USER", "").strip()
+
+
+def _lookup(s):
+    try:
+        return s.query(Post).get(int(arg))
+    except ValueError:
+        return s.query(Post).filter_by(ap_id=arg).first()
+
+
+with get_session() as s:
+    post = _lookup(s)
+    if not post:
+        print("post not found")
+        sys.exit(1)
+    if post.boost_of_id:
+        print(f"boost pointer id={post.id} -> original id={post.boost_of_id}")
+        post = s.query(Post).get(post.boost_of_id)
+        if not post:
+            print("original post not found")
+            sys.exit(1)
+
+    author = s.query(User).get(post.author_id)
+    print(f"post id={post.id} number={post.number} deleted={post.is_deleted}")
+    print(f"author={author.username if author else '?'} (remote={author.is_remote if author else '?'})")
+    print(f"ap_id={post.ap_id}")
+    print(f"stored visibility={post.visibility} is_dm={post.is_dm}")
+    print()
+
+    if not author or not author.is_remote:
+        print("로컬 글: 수신 원본 JSON이 없습니다. 아래는 DB 저장본(content)입니다.")
+        print("--- stored content ---")
+        print(post.content or "")
+        sys.exit(0)
+
+    if not post.ap_id or not post.ap_id.startswith("http"):
+        print("원격 글이지만 ap_id가 없어 원본을 가져올 수 없습니다.")
+        print("--- stored content ---")
+        print(post.content or "")
+        sys.exit(1)
+
+    # 원격 서버가 서명된 fetch만 허용하는 경우가 많으므로, 서명 가능한 로컬
+    # 액터를 순서대로 시도한다. DM은 수신자(mentioned_user_ids)로 서명해야
+    # 200이 나오는 경우가 있어 OWN_USER 하나로는 부족하다.
+    candidates = []
+    if own_user:
+        candidates.append(s.query(User).filter_by(username=own_user, is_remote=False).first())
+    for uid in post.mentioned_user_ids or []:
+        try:
+            uid = int(uid)
+        except (TypeError, ValueError):
+            continue
+        candidates.append(s.query(User).get(uid))
+    try:
+        candidates.append(_get_instance_actor(s))
+    except Exception as e:
+        print(f"instance actor lookup failed: {e}")
+
+    signers = []
+    seen_ids = set()
+    for u in candidates:
+        if u is None or u.is_remote or u.id in seen_ids:
+            continue
+        seen_ids.add(u.id)
+        signers.append(u)
+
+    if not signers:
+        print("서명에 사용할 로컬 액터가 없습니다. .env.production의 WRIT_USER를 확인하세요.")
+        sys.exit(1)
+
+    data = None
+    used = None
+    for signer in signers:
+        print(f"fetching raw object as @{signer.username}: {post.ap_id}")
+        try:
+            data = _ap_fetch(post.ap_id, signer)
+        except Exception as e:
+            print(f"  -> fetch error: {e}")
+            data = None
+        if isinstance(data, dict):
+            used = signer
+            break
+        print("  -> no raw object (404/401 or non-JSON)")
+
+    if not isinstance(data, dict):
+        print()
+        print("원본 AP 객체를 가져오지 못했습니다.")
+        print("DM(mention 전용 글)은 상대 서버가 재조회를 거부하는 경우가 많습니다.")
+        print("수신 당시 원본 JSON은 저장되지 않으므로 아래 DB 저장본만 확인할 수 있습니다.")
+        print("--- stored metadata ---")
+        print(f"id={post.id} ap_id={post.ap_id} visibility={post.visibility} is_dm={post.is_dm}")
+        print(f"mentioned_user_ids={post.mentioned_user_ids}")
+        print("--- stored content ---")
+        print(post.content or "")
+        sys.exit(1)
+
+    print(f"raw fetched as @{used.username}")
+    print("--- raw ActivityPub JSON (unprocessed) ---")
+    print(json.dumps(data, indent=2, ensure_ascii=False))
+PYEOF
+
+elif [ "$1" = "check-post-transform" ]; then
+  post_arg="${2:-}"
+  if [ -z "$post_arg" ]; then
+    echo "사용법: ./gogo.sh check-post-transform [post_id|ap_id]" >&2
+    echo "저장된 HTML의 변형 흔적을 보여주고, 원본 재조회가 가능하면 raw/중간단계/diff를 출력합니다." >&2
+    exit 1
+  fi
+  docker compose exec -T -e POST_ARG="$post_arg" -e OWN_USER="$OWN_USER" api python3 <<'PYEOF'
+import difflib
+import os
+import sys
+
+from bs4 import BeautifulSoup
+
+from app.core.activitypub import _ap_fetch, _get_instance_actor
+from app.db.database import get_session
+from app.models import Post, User
+from app.utils.content_parser import _sanitize_html, process_post_content
+
+arg = os.environ.get("POST_ARG", "").strip()
+own_user = os.environ.get("OWN_USER", "").strip()
+
+
+def _lookup(s):
+    try:
+        return s.query(Post).get(int(arg))
+    except ValueError:
+        return s.query(Post).filter_by(ap_id=arg).first()
+
+
+def _raw_content(obj):
+    raw = obj.get("content", "") or ""
+    if not raw:
+        cm = obj.get("contentMap")
+        if isinstance(cm, dict) and cm:
+            raw = next(iter(cm.values()), "")
+    return raw
+
+
+def _signers(s, post):
+    candidates = []
+    if own_user:
+        candidates.append(s.query(User).filter_by(username=own_user, is_remote=False).first())
+    for uid in post.mentioned_user_ids or []:
+        try:
+            candidates.append(s.query(User).get(int(uid)))
+        except (TypeError, ValueError):
+            pass
+    try:
+        candidates.append(_get_instance_actor(s))
+    except Exception:
+        pass
+    out = []
+    seen = set()
+    for u in candidates:
+        if u is None or u.is_remote or u.id in seen:
+            continue
+        seen.add(u.id)
+        out.append(u)
+    return out
+
+
+with get_session() as s:
+    post = _lookup(s)
+    if not post:
+        print("post not found")
+        sys.exit(1)
+    if post.boost_of_id:
+        print(f"boost pointer id={post.id} -> original id={post.boost_of_id}")
+        post = s.query(Post).get(post.boost_of_id)
+        if not post:
+            print("original post not found")
+            sys.exit(1)
+
+    author = s.query(User).get(post.author_id)
+    print(f"post id={post.id} number={post.number} deleted={post.is_deleted}")
+    print(f"author={author.username if author else '?'} (remote={author.is_remote if author else '?'})")
+    print(f"ap_id={post.ap_id}")
+    print(f"visibility={post.visibility} original_visibility={post.original_visibility or '-'} is_dm={post.is_dm} sensitive={post.is_sensitive}")
+    print(f"mentioned_user_ids={post.mentioned_user_ids}")
+    mentioned_names = []
+    for uid in post.mentioned_user_ids or []:
+        try:
+            mentioned = s.query(User).get(int(uid))
+        except (TypeError, ValueError):
+            mentioned = None
+        if mentioned:
+            mentioned_names.append(mentioned.username)
+    print(f"mentioned_users={mentioned_names}")
+    print(f"tags={[t.name for t in post.tag_list]}")
+    print(f"media_attachments={len(post.media_attachments or [])}")
+
+    content = post.content or ""
+    print()
+    print("=== 저장된 content (전체) ===")
+    print(content)
+
+    print()
+    print("=== 저장된 HTML 분석 ===")
+    soup = BeautifulSoup(content, "html.parser")
+    mentions = soup.select("a.mention")
+    hashtags = soup.select("a.hashtag")
+    links = [a for a in soup.find_all("a")
+             if "mention" not in (a.get("class") or [])
+             and "hashtag" not in (a.get("class") or [])]
+    for a in mentions:
+        print(f"  mention: text={a.get_text()!r} href={a.get('href')!r}")
+    for a in hashtags:
+        print(f"  hashtag: text={a.get_text()!r} href={a.get('href')!r}")
+    for a in links:
+        text = a.get_text()
+        note = " [URL 표시 40자 절단]" if text.endswith("...") else ""
+        print(f"  link: text={text!r} href={a.get('href')!r}{note}")
+    print(f"  p={len(soup.find_all('p'))} br={len(soup.find_all('br'))} div={len(soup.find_all('div'))} img={len(soup.find_all('img'))}")
+
+    print()
+    print("=== 원본 대조 ===")
+    raw_obj = None
+    if not author or not author.is_remote:
+        print("로컬 작성 글: 수신 raw가 없습니다. 아래 규칙 중 원격 수신 관련 항목은 적용되지 않습니다.")
+    elif not post.ap_id or not post.ap_id.startswith("http"):
+        print("원격 글이지만 ap_id가 없어 원본을 가져올 수 없습니다.")
+    else:
+        for signer in _signers(s, post):
+            print(f"원본 재조회 시도 as @{signer.username}: {post.ap_id}")
+            try:
+                data = _ap_fetch(post.ap_id, signer)
+            except Exception as e:
+                print(f"  -> fetch error: {e}")
+                data = None
+            if isinstance(data, dict):
+                raw_obj = data
+                print(f"  -> 성공 (signer=@{signer.username})")
+                break
+            print("  -> 실패 (404/401 또는 비JSON)")
+
+    if isinstance(raw_obj, dict):
+        obj = raw_obj.get("object") if isinstance(raw_obj.get("object"), dict) else raw_obj
+        raw_text = _raw_content(obj)
+        if raw_text:
+            sanitized = _sanitize_html(raw_text)
+            reprocessed = process_post_content(sanitized, obj)
+            print("\n=== raw content (가공 전) ===")
+            print(raw_text)
+            print("\n=== _sanitize_html 후 ===")
+            print(sanitized)
+            print("\n=== process_post_content 후 ===")
+            print(reprocessed)
+            stored = (post.content or "").strip()
+            reproc = (reprocessed or "").strip()
+            if stored == reproc:
+                print("\n결과: 저장본과 재처리 결과가 동일합니다. (이후 코드 변경 없음)")
+            else:
+                print("\n--- diff (stored -> reprocessed) ---")
+                for line in difflib.unified_diff(
+                    stored.splitlines(), reproc.splitlines(),
+                    fromfile="stored", tofile="reprocessed", lineterm="",
+                ):
+                    print(line)
+        else:
+            print("원본 객체에 content가 없습니다.")
+    elif author and author.is_remote:
+        print()
+        print("원본 재조회 불가 (DM/삭제/서버 차단 등).")
+        print("수신 당시 raw JSON은 저장되지 않으므로 복원할 수 없습니다.")
+        print("위 저장된 HTML에서 변형 흔적만 확인할 수 있습니다.")
+
+    print()
+    print("=== 수신 시 적용되는 변형 규칙 (app/core/activitypub/_inbound_create.py) ===")
+    print("- content: 65536자 초과분 절단")
+    print("- _sanitize_html: 허용 태그/속성만 남기고 script/style/on* 제거, 링크에 rel=noopener noreferrer 강제")
+    print("- process_post_content(remote): 멘션 링크를 /@user로 재작성(class=u-url mention), 해시태그 href를 /explore?q=...로 변경")
+    print("- 일반 URL 링크 텍스트는 스킴 제거 후 40자 초과 시 ...로 축약")
+    print("- p/div 앞뒤에 개행 삽입 후 허용 속성만 남겨 재직렬화")
+    print("- visibility: to/cc 기준 재계산 (Public to=public, Public cc=home, followers=followers, 그 외 전부 http=mention+is_dm)")
+    print("- mentioned_user_ids: 원본 Mention 문자열이 아니라 로컬 User ID로 해석해 저장")
+    print("- media_attachments: 원격 URL을 로컬 캐시 URL로 치환")
+PYEOF
+
 elif [ "$1" = "check-remote-edit" ]; then
   post_arg="${2:-}"
   if [ -z "$post_arg" ]; then
@@ -2135,6 +2432,8 @@ else
   echo "  archive-reset   - 특정 계정의 아카이브 기록/파일 삭제로 주 1회 제한 초기화 (예: ./gogo.sh archive-reset $OWN_USER)"
   echo "  archive-debug   - 특정 계정의 포스트 미디어 URL/저장소 해석 결과와 ZIP 포함 내역 출력 (예: ./gogo.sh archive-debug $OWN_USER)"
   echo "  purge-shadows   - 자기 도메인을 가리키는 그림자 원격 유저 삭제"
+  echo "  check-post-raw  - 원격 글의 AP 원본 JSON을 가공 없이 출력 (로컬 글은 DB 저장본). 예: ./gogo.sh check-post-raw <post_id|ap_id>"
+  echo "  check-post-transform - 저장된 HTML의 변형 흔적 분석 + 원본 조회 가능 시 raw/중간단계/diff 출력. 예: ./gogo.sh check-post-transform <post_id|ap_id>"
   echo "  check-remote-edit - 원격 게시글과 로컬 내용을 비교 (Update 수신 여부 확인용). 예: ./gogo.sh check-remote-edit <post_id|ap_id>"
   echo "  refresh-remote-post - 원격 게시글을 강제로 재조회해 수정내용 반영. 예: ./gogo.sh refresh-remote-post <post_id|ap_id>"
   echo "  check-custom-fields - 원격 액터의 attachment/custom_fields 확인 (예: ./gogo.sh check-custom-fields https://$PEER_DOMAIN/users/$OWN_USER)"
