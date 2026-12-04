@@ -123,7 +123,7 @@ export default function RightSidebar() {
         <h4><Icon name="book" /> 내 시리즈</h4>
         <div className="novel-mini-list">
           {visibleNovels.length > 0 ? visibleNovels.map((n) => (
-            <Link key={n.id} href={n.number ? `/series/@${user?.username}/${n.number}` : `/series/${n.id}`} className="novel-mini-card">
+            <Link key={n.id} href={n.number && (n.author?.username || user?.username) ? `/series/@${n.author?.username || user?.username}/${n.number}` : `/series/${n.id}`} className="novel-mini-card">
               <strong>{n.title}</strong>
               <span>총 {n.episode_count}화</span>
             </Link>

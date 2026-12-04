@@ -246,6 +246,21 @@ def test_episode_pagination(client, auth_cookie):
     assert "views" not in other["episodes"][0]
 
 
+def test_series_list_author_is_mapped_by_novel_id(client, auth_cookie):
+    alice, alice_cookie = auth_cookie("alice")
+    _bob, bob_cookie = auth_cookie("bob")
+    _create_series(client, alice_cookie, title="Alice First")
+    _create_series(client, bob_cookie, title="Bob First")
+    # alice의 user.id와 이 시리즈의 novel.id가 달라 매핑 버그를 재현한다.
+    _create_series(client, alice_cookie, title="Alice Second")
+
+    novels = client.get("/api/series?limit=100").json()["novels"]
+    by_title = {n["title"]: n for n in novels}
+    assert by_title["Alice First"]["author"]["username"] == "alice"
+    assert by_title["Bob First"]["author"]["username"] == "bob"
+    assert by_title["Alice Second"]["author"]["username"] == "alice"
+
+
 def test_series_list_batches_relations(client, auth_cookie):
     alice, alice_cookie = auth_cookie("alice")
     first_id = _create_series(client, alice_cookie, title="First", tags="fantasy mystery").json()["novel_id"]

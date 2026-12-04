@@ -64,10 +64,12 @@ def _load_novel_relations(s, novels):
     ids = [n.id for n in novels]
     author_ids = {n.author_id for n in novels}
 
-    authors = {}
+    author_jsons = {}
     if author_ids:
         for u in s.query(User).filter(User.id.in_(author_ids)).all():
-            authors[u.id] = _user_json(u)
+            author_jsons[u.id] = _user_json(u)
+    # _novel_json은 novel.id로 작가를 찾으므로 author_id가 아니라 novel_id로 매핑한다.
+    authors = {n.id: author_jsons.get(n.author_id) for n in novels}
 
     tags = {nid: [] for nid in ids}
     for nid, display_name, name in (

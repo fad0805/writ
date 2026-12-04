@@ -61,7 +61,7 @@ export default function MyNovelsPage() {
   }, []);
 
   const card = (n: NovelData) => (
-    <div key={n.id} className="novel-card novel-card-clickable" onClick={() => router.push(`/series/@${n.author?.username || ''}/${n.number}`)}>
+    <div key={n.id} className="novel-card novel-card-clickable" onClick={() => router.push(n.number && n.author?.username ? `/series/@${n.author.username}/${n.number}` : `/series/${n.id}`)}>
       <div className="novel-card-body novel-card-body-flex">
         <div className="cover-wrap-80">
           {n.cover_image ? (
