@@ -185,6 +185,12 @@ export default function MediaViewer({ media, index, onIndexChange, onClose }: {
   const m = media[index];
   return (
     <div className="reply-modal-backdrop active" onClick={onClose} style={{ zIndex: 2000 }}>
+      {index > 0 && (
+        <button onClick={(e) => { e.stopPropagation(); onIndexChange(index - 1); }} style={{ position: "absolute", left: 16, top: "50%", transform: "translateY(-50%)", background: "rgba(0,0,0,0.5)", border: "none", borderRadius: "50%", width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", zIndex: 10, fontSize: 20, color: "#fff" }}>‹</button>
+      )}
+      {index < media.length - 1 && (
+        <button onClick={(e) => { e.stopPropagation(); onIndexChange(index + 1); }} style={{ position: "absolute", right: 16, top: "50%", transform: "translateY(-50%)", background: "rgba(0,0,0,0.5)", border: "none", borderRadius: "50%", width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", zIndex: 10, fontSize: 20, color: "#fff" }}>›</button>
+      )}
       <div className="media-viewer" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "90vw", maxHeight: "90vh", display: "flex", alignItems: "center", justifyContent: "center", position: "relative", overflow: "hidden", cursor: zoom > 1 ? "grab" : "default", touchAction: "none" }}
         onWheel={handleWheel}
         onTouchStart={handleTouchStart}
@@ -195,12 +201,6 @@ export default function MediaViewer({ media, index, onIndexChange, onClose }: {
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
       >
-        {index > 0 && (
-          <button onClick={(e) => { e.stopPropagation(); onIndexChange(index - 1); }} style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", background: "rgba(0,0,0,0.5)", border: "none", borderRadius: "50%", width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", zIndex: 10, fontSize: 20, color: "#fff" }}>‹</button>
-        )}
-        {index < media.length - 1 && (
-          <button onClick={(e) => { e.stopPropagation(); onIndexChange(index + 1); }} style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", background: "rgba(0,0,0,0.5)", border: "none", borderRadius: "50%", width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", zIndex: 10, fontSize: 20, color: "#fff" }}>›</button>
-        )}
         <button onClick={(e) => { e.stopPropagation(); onClose(); }} style={{ position: "absolute", top: 8, right: 8, background: "rgba(0,0,0,0.5)", border: "none", borderRadius: "50%", width: 36, height: 36, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontSize: 22, cursor: "pointer", zIndex: 10 }}>×</button>
         {zoom > 1 && <div style={{ position: "absolute", top: 8, left: 8, background: "rgba(0,0,0,0.5)", color: "#fff", borderRadius: 12, padding: "2px 10px", fontSize: 12, zIndex: 10, userSelect: "none" }}>{Math.round(zoom * 100)}%</div>}
         {m.type === "video" ? (
