@@ -55,10 +55,26 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 vi.mock("@/components/PostCard", async () => {
   const React = await import("react");
-  const MockPostCard = ({ post }: { post: { id: number; author?: { id: number; avatar: string } } }) => {
+  const MockPostCard = ({ post }: {
+    post: {
+      id: number;
+      author?: { id: number; avatar: string };
+      my_vote?: number | null;
+      poll_data?: { options: { votes_count: number }[] } | null;
+    };
+  }) => {
     h.renders.push(post.id);
     h.avatars.push({ id: post.id, authorId: post.author?.id ?? 0, avatar: post.author?.avatar ?? "" });
-    return React.createElement("div", { "data-testid": "pc" }, String(post.id));
+    const pollCount = post.poll_data?.options.reduce((sum, o) => sum + (o.votes_count || 0), 0) ?? "";
+    return React.createElement(
+      "div",
+      {
+        "data-testid": "pc",
+        "data-my-vote": post.my_vote ?? "",
+        "data-poll-count": pollCount,
+      },
+      String(post.id),
+    );
   };
   return { default: React.memo(MockPostCard) };
 });
@@ -192,6 +208,34 @@ describe("TimelinePage", () => {
     expect(count(2)).toBe(2);
     expect(count(1)).toBe(1);
     expect(count(3)).toBe(1);
+  });
+
+  it("keeps the viewer's poll vote when a remote poll update arrives", async () => {
+    vi.mocked(api.timeline).mockResolvedValueOnce({
+      posts: [{
+        ...makePost(1),
+        poll_data: { options: [{ text: "A", votes_count: 1 }], expires_at: null },
+        my_vote: 0,
+      }],
+      has_more: false,
+      cursor: null,
+      timeline_type: "home",
+    });
+    render(<TimelinePage />);
+    const card = await screen.findByTestId("pc");
+    expect(card).toHaveAttribute("data-my-vote", "0");
+    expect(card).toHaveAttribute("data-poll-count", "1");
+
+    // 원격 Question 업데이트는 뷰어 중립 페이로드(my_vote: null)로 브로드캐스트된다.
+    pushSse({
+      type: "update",
+      id: 1,
+      poll_data: { options: [{ text: "A", votes_count: 3 }], expires_at: null },
+      my_vote: null,
+    });
+
+    await waitFor(() => expect(screen.getByTestId("pc")).toHaveAttribute("data-poll-count", "3"));
+    expect(screen.getByTestId("pc")).toHaveAttribute("data-my-vote", "0");
   });
 
   it("merges an incoming boost pointer into the existing original card", async () => {

@@ -114,6 +114,24 @@ function mergeBoostCard(existing: PostData, incoming: PostData, viewerId?: numbe
   };
 }
 
+// 타임라인 스트림의 update 이벤트는 뷰어 중립적으로 직렬화되어 좋아요/부스트/
+// 북마크/투표 여부가 항상 초기값(false/null)으로 실린다. 이미 화면에 있던 카드에
+// 그대로 덮어쓰면 원격 서버의 투표수 갱신만으로 내 투표/좋아요 상태가 사라지므로,
+// 뷰어별 상태는 기존 카드 값을 유지한다.
+function mergeStreamUpdate(existing: PostData, incoming: PostData): PostData {
+  return {
+    ...existing,
+    ...incoming,
+    liked: existing.liked,
+    bookmarked: existing.bookmarked,
+    boosted: existing.boosted,
+    my_vote: existing.my_vote,
+    my_reaction: existing.my_reaction,
+    is_mine: existing.is_mine,
+    is_following_author: existing.is_following_author,
+  };
+}
+
 function normalizeIncomingBoost(post: PostData, viewerId?: number): PostData {
   if (!post.boost_of_id) return post;
   const boostedBy = post.boosted_by || [];
@@ -725,9 +743,9 @@ export default function TimelinePage() {
         if (newPost.type === "update") {
           setPosts((prev) => {
             const next = prev.map((p) => {
-              if (p.id === newPost.id) return { ...p, ...newPost };
+              if (p.id === newPost.id) return mergeStreamUpdate(p, newPost);
               if (p.boost_of_id && p.boost_of_id === newPost.id) {
-                return { ...p, ...newPost, id: p.id };
+                return { ...mergeStreamUpdate(p, newPost), id: p.id };
               }
               return p;
             });
