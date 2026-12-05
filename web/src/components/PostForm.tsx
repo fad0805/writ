@@ -16,9 +16,18 @@ const MAX_LENGTH = 500;
 
 export default function PostForm({ parentId, onDone, placeholder, initialContent, initialVisibility, shareUrl, parentSummary, initialSummary, initialMedia }: { parentId?: number; onDone?: (post?: PostData) => void; placeholder?: string; initialContent?: string; initialVisibility?: string; shareUrl?: string; parentSummary?: string | null; initialSummary?: string | null; initialMedia?: { url: string; type: string; alt?: string }[] }) {
   const draftKey = `draft_${parentId || "new"}`;
-  const savedDraft = (() => { try { return JSON.parse(storageGet(draftKey) || "null"); } catch { return null; } })();
+  // 임시저장은 최초 마운트 때 한 번만 읽는다. 렌더마다 localStorage를
+  // 파싱하면 큰 드래프트가 있을 때 입력/모달 반응이 느려진다.
+  const [savedDraft] = useState<{ content?: string; summary?: string; sensitive?: boolean } | null>(() => {
+    try { return JSON.parse(storageGet(draftKey) || "null"); } catch { return null; }
+  });
   const [content, setContent] = useState((shareUrl ? initialContent : (savedDraft?.content ?? initialContent)) || "");
-  const [summary, setSummary] = useState((shareUrl ? undefined : savedDraft?.summary) ?? (initialSummary !== undefined ? initialSummary : (parentId && parentSummary ? parentSummary : "")));
+  const [summary, setSummary] = useState<string>(() => {
+    if (!shareUrl && savedDraft?.summary != null) return savedDraft.summary;
+    if (initialSummary != null) return initialSummary;
+    if (parentId && parentSummary) return parentSummary;
+    return "";
+  });
   const [postSensitive, setPostSensitive] = useState(shareUrl ? false : (savedDraft?.sensitive ?? false));
   const { user: authUser } = useAuth();
   const [visibilityOverride, setVisibilityOverride] = useState<string | null>(
