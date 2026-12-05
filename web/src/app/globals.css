@@ -732,6 +732,12 @@ input:focus {
   color: #16a34a;
 }
 .boost-badge a { color: inherit; }
+.boost-badge-avatar {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
 
 .post-header {
   display: flex;

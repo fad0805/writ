@@ -100,6 +100,21 @@ describe("PostCard quote loading", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("renders the booster avatar between the boost icon and nickname", () => {
+    const booster = {
+      ...makePost().author,
+      id: 2,
+      username: "booster",
+      display_name: "Booster",
+      avatar: "/uploads/avatars/booster.png",
+    };
+    render(<PostCard post={makePost({ boosted_by: [booster] })} />);
+
+    const avatar = document.querySelector("img.boost-badge-avatar");
+    expect(avatar).toHaveAttribute("src", "/uploads/avatars/booster.png");
+    expect(screen.getByText("Booster")).toBeInTheDocument();
+  });
+
   it("does not retry a failed quote fetch forever", async () => {
     vi.mocked(api.getPost).mockRejectedValue(new Error("blocked"));
 
