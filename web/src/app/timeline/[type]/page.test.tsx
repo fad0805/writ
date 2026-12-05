@@ -194,6 +194,37 @@ describe("TimelinePage", () => {
     expect(count(3)).toBe(1);
   });
 
+  it("merges an incoming boost pointer into the existing original card", async () => {
+    vi.mocked(api.timeline).mockResolvedValueOnce({
+      posts: [makePost(1)],
+      has_more: false,
+      cursor: null,
+      timeline_type: "home",
+    });
+    render(<TimelinePage />);
+    await screen.findAllByTestId("pc");
+
+    const booster = makePost(10).author;
+    pushSse({ ...makePost(10, "boost", 1), boost_of_id: 1, boosted_by: [booster] });
+
+    await waitFor(() => expect(screen.getAllByTestId("pc")).toHaveLength(1));
+    expect(screen.getAllByTestId("pc")[0]).toHaveTextContent("10");
+  });
+
+  it("does not duplicate a cached original when revalidation returns its boost", async () => {
+    seedTimelineCache({ home: { posts: [makePost(1)] } });
+    vi.mocked(api.timeline).mockResolvedValueOnce({
+      posts: [{ ...makePost(10, "boost", 1), boost_of_id: 1, boosted_by: [makePost(10).author] }],
+      has_more: false,
+      cursor: null,
+      timeline_type: "home",
+    });
+
+    render(<TimelinePage />);
+    await waitFor(() => expect(screen.getAllByTestId("pc")).toHaveLength(1));
+    expect(screen.getAllByTestId("pc")[0]).toHaveTextContent("10");
+  });
+
   it("caps the feed at MAX_TL_POSTS when many new posts stream in", async () => {
     // 300+ posts render in this test; give it headroom when the full suite runs in parallel.
 

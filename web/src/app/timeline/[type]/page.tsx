@@ -1,7 +1,7 @@
 "use client";
 import { useParams, useRouter } from "next/navigation";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { api, PostData, accountSnapshot, ReplyContext } from "@/lib/api";
+import { api, PostData, User, accountSnapshot, ReplyContext } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import PostCard from "@/components/PostCard";
 import PostForm from "@/components/PostForm";
@@ -84,6 +84,44 @@ function applyLike(p: PostData, like: boolean): PostData {
   if ((reactions[emoji] || 0) <= 1) delete reactions[emoji];
   else reactions[emoji] -= 1;
   return { ...p, liked: false, my_reaction: null, reactions, likes_count: Math.max(0, (p.likes_count || 0) - 1) };
+}
+
+// 부스트 포인터 브로드캐스트는 뷰어 중립적으로 직렬화되므로(좋아요/부스트/북마크
+// 여부가 항상 false), 이미 화면에 있던 카드와 합칠 때는 그 카드의 뷰어 상태를
+// 유지하고 부스터 목록만 새로 합친다.
+function mergeUserList(...lists: (User[] | undefined)[]): User[] {
+  const byId = new Map<number, User>();
+  for (const list of lists) {
+    for (const u of list || []) {
+      if (u && typeof u.id === "number") byId.set(u.id, u);
+    }
+  }
+  return Array.from(byId.values());
+}
+
+function mergeBoostCard(existing: PostData, incoming: PostData, viewerId?: number): PostData {
+  const boostedBy = mergeUserList(existing.boosted_by, incoming.boosted_by);
+  return {
+    ...existing,
+    ...incoming,
+    liked: existing.liked,
+    bookmarked: existing.bookmarked,
+    boosted: existing.boosted || (viewerId != null && boostedBy.some((u) => u.id === viewerId)),
+    my_vote: existing.my_vote,
+    my_reaction: existing.my_reaction,
+    is_mine: existing.is_mine,
+    boosted_by: boostedBy,
+  };
+}
+
+function normalizeIncomingBoost(post: PostData, viewerId?: number): PostData {
+  if (!post.boost_of_id) return post;
+  const boostedBy = post.boosted_by || [];
+  return {
+    ...post,
+    boosted: post.boosted || (viewerId != null && boostedBy.some((u) => u.id === viewerId)),
+    is_mine: viewerId != null && post.author ? post.author.id === viewerId : post.is_mine,
+  };
 }
 
 export default function TimelinePage() {
@@ -203,10 +241,37 @@ export default function TimelinePage() {
       // 있는데 우리 목록에 없는 글만 앞에 보충한다 — 상세→뒤로가기로 놓친 글은
       // 대체로 여기서 복구된다. cursor/hasMore는 이미 더 내려간 상태일 수 있어
       // 덮어쓰지 않는다.
+      //
+      // 부스트는 포인터 id와 원글 id가 다르므로 id만 비교하면 캐시의 원글 카드와
+      // 서버가 준 부스트 카드가 둘 다 남는다. boost_of_id 기준으로 같은 원글을
+      // 가리키는 카드는 한쪽만 남긴다.
       const fetchedById = new Map(data.posts.map((p) => [p.id, p]));
-      const have = new Set(current.map((p) => p.id));
-      const missing = data.posts.filter((p) => !have.has(p.id));
-      const merged = capPosts([...missing, ...current.map((p) => fetchedById.get(p.id) ?? p)]);
+      const fetchedBoostOriginals = new Set(
+        data.posts.filter((p) => p.boost_of_id != null).map((p) => p.boost_of_id as number)
+      );
+      const currentBoostOriginals = new Set(
+        current.filter((p) => p.boost_of_id != null).map((p) => p.boost_of_id as number)
+      );
+      const keptCurrent: PostData[] = [];
+      for (const p of current) {
+        const fetchedPost = fetchedById.get(p.id);
+        if (fetchedPost) {
+          keptCurrent.push(fetchedPost);
+          continue;
+        }
+        // 같은 원글을 가리키는 서버 카드가 있으면 캐시 쪽 카드는 버린다.
+        if (p.boost_of_id == null && fetchedBoostOriginals.has(p.id)) continue;
+        if (p.boost_of_id != null && fetchedBoostOriginals.has(p.boost_of_id)) continue;
+        keptCurrent.push(p);
+      }
+      const keptIds = new Set(keptCurrent.map((p) => p.id));
+      const missing = data.posts.filter(
+        (p) => !keptIds.has(p.id) &&
+          // 재검증 중 새로 도착한 부스트가 있으면 서버 첫 페이지의 원글 카드보다
+          // 그 부스트 카드를 우선한다.
+          !(p.boost_of_id == null && currentBoostOriginals.has(p.id))
+      );
+      const merged = capPosts([...missing, ...keptCurrent]);
       const c = timelineCache.current[tlType];
       setPosts(merged);
       setCache(tlType, { posts: merged, hasMore: c?.hasMore ?? data.has_more, cursor: cursorRef.current, ts: Date.now() });
@@ -314,18 +379,50 @@ export default function TimelinePage() {
   const prependPosts = useCallback((newPosts: PostData[]) => {
     if (newPosts.length === 0) return;
     const c = timelineCache.current[tlType];
-    const cachedIds = c ? new Set(c.posts.map((p) => p.id)) : new Set();
-    const freshCount = newPosts.filter((p) => !cachedIds.has(p.id)).length;
-    totalLoadedRef.current += freshCount;
+    const cachedPosts = c ? c.posts : [];
+    // 부스트 포인터는 같은 원글의 기존 카드(원글 또는 다른 부스트)와 합쳐지므로
+    // 단순 id 일치뿐 아니라 boost_of_id 관계까지 보고 새 카드 여부를 센다.
+    const isKnownToCache = (np: PostData) => cachedPosts.some((p) =>
+      p.id === np.id ||
+      (np.boost_of_id != null && (p.id === np.boost_of_id || p.boost_of_id === np.boost_of_id))
+    );
+    totalLoadedRef.current += newPosts.filter((p) => !isKnownToCache(p)).length;
     setPosts((prev) => {
-      const existingIds = new Set(prev.map((p) => p.id));
-      const fresh = newPosts.filter((p) => !existingIds.has(p.id));
-      if (fresh.length === 0) return prev;
-      const next = capPosts([...fresh, ...prev]);
-      if (c) setCache(tlType, { ...c, posts: next, cursor: c.cursor, ts: Date.now() });
-      return next;
+      const next = [...prev];
+      const prepend: PostData[] = [];
+      let changed = false;
+      for (const np of newPosts) {
+        if (np.boost_of_id != null) {
+          const matches = (p: PostData) =>
+            p.id === np.id || p.id === np.boost_of_id ||
+            (p.boost_of_id != null && p.boost_of_id === np.boost_of_id);
+          const idx = next.findIndex(matches);
+          if (idx >= 0) {
+            next[idx] = mergeBoostCard(next[idx], np, user?.id);
+            changed = true;
+            continue;
+          }
+          const pendingIdx = prepend.findIndex(matches);
+          if (pendingIdx >= 0) {
+            prepend[pendingIdx] = mergeBoostCard(prepend[pendingIdx], np, user?.id);
+            changed = true;
+            continue;
+          }
+          prepend.push(normalizeIncomingBoost(np, user?.id));
+          changed = true;
+          continue;
+        }
+        if (next.some((p) => p.id === np.id) || prepend.some((p) => p.id === np.id)) continue;
+        prepend.push(np);
+        changed = true;
+      }
+      if (!changed) return prev;
+      const merged = capPosts([...prepend, ...next]);
+      const latest = timelineCache.current[tlType];
+      if (latest) setCache(tlType, { ...latest, posts: merged, cursor: latest.cursor, ts: Date.now() });
+      return merged;
     });
-  }, [tlType, setCache]);
+  }, [tlType, setCache, user?.id]);
 
   const loadMore = useCallback(async () => {
     if (loadingMore || !hasMore) return;

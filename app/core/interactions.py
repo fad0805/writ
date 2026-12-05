@@ -21,6 +21,7 @@ from app.core.timeline_stream import (
 )
 from app.core.visibility import _can_view
 from app.models import Boost, CustomEmoji, Like, Notification, Post, User
+from app.serializers import _post_json
 from app.utils.emoji import _emoji_url
 from app.utils.reactions import build_reactions_map
 
@@ -227,6 +228,24 @@ def boost_post(db: Session, user: User, post_id: int):
             }, int(post.author_id), str(post.visibility or "public"))
         except Exception as e:
             logger.error("Failed to broadcast boost update: %s", e, exc_info=True)
+
+        # 새 부스트 포인터를 로컬 타임라인 스트림에도 즉시 전달한다.
+        # 원격 Announce 수신 경로(_inbound_interactions)와 동일하게 동작하도록
+        # 포인터를 뷰어 중립적으로 직렬화해 브로드캐스트한다.
+        try:
+            _pointer = db.query(Post).filter_by(
+                author_id=user.id, boost_of_id=post_id, is_deleted=False
+            ).order_by(Post.id.desc()).first()
+            if _pointer is not None:
+                _pointer_json = _post_json(_pointer, db, None)
+                if _pointer_json:
+                    broadcast_post(
+                        _pointer_json,
+                        int(user.id),
+                        str(post.visibility or "public"),
+                    )
+        except Exception as e:
+            logger.error("Failed to broadcast boost pointer: %s", e, exc_info=True)
 
         _notify_author(db, post, user, post_id, "boost")
 
