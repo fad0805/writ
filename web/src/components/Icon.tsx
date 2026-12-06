@@ -1,7 +1,7 @@
 import React from "react";
 import type { IconType } from "react-icons";
 import { GiShield } from "react-icons/gi";
-import { LuBuilding2 } from "react-icons/lu";
+import { LuBuilding2, LuColumns3 } from "react-icons/lu";
 import { RiBookShelfFill } from "react-icons/ri";
 import {
   FiArchive,
@@ -83,6 +83,7 @@ const ICONS: Record<string, IconType> = {
   user_solid: FaUser,
   globe: FiGlobe,
   buildings: LuBuilding2,
+  deck: LuColumns3,
   users: FiUsers,
   lock: FiLock,
   lock_filled: FaLock,

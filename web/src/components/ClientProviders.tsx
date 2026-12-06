@@ -18,11 +18,12 @@ export default function ClientProviders({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const padded =
     pathname?.startsWith("/admin") || pathname?.startsWith("/users/settings");
+  const isDeck = pathname?.startsWith("/deck");
   return (
-    <div className="layout" id="app-layout">
+    <div className={`layout${isDeck ? " layout-deck" : ""}`} id="app-layout">
       <Sidebar />
       <main className={`main-content${padded ? " main-content-padded" : ""}`}>{children}</main>
-      <RightSidebar />
+      {!isDeck && <RightSidebar />}
       <MobileNav />
       <KeyboardShortcuts />
       <ComposerPreloader />

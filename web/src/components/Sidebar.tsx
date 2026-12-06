@@ -282,6 +282,9 @@ export default function Sidebar() {
         <NavItem href={`/timeline/${timelineTab}`} active={pathname.startsWith("/timeline")}>
           <Icon name="home_solid" /> 타임라인
         </NavItem>
+        <NavItem href="/deck" active={isActive("/deck")}>
+          <Icon name="deck" /> 덱 모드
+        </NavItem>
         {hasAnnouncement && (
           <NavItem href="/announcements" active={isActive("/announcements")}>
             <Icon name="star_filled" style={{ color: unreadAnnouncement ? "#f1c40f" : undefined }} /> 공지사항

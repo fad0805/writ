@@ -109,7 +109,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               var pullEl = document.querySelector('.main-content');
               document.addEventListener('touchstart', function(e) {
                 if (!pullEl || pullEl.scrollTop > 0) return;
-                if (e.target.closest('.emoji-picker-dropdown, .reply-modal-backdrop, .mobile-composer-overlay, .mobile-more-overlay')) return;
+                if (e.target.closest('.emoji-picker-dropdown, .reply-modal-backdrop, .mobile-composer-overlay, .mobile-more-overlay, .deck-columns')) return;
                 startY = e.touches[0].clientY;
                 pulling = true;
               }, { passive: true });

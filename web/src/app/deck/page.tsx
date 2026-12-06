@@ -1,0 +1,272 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { api, PostData } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import PostCard from "@/components/PostCard";
+import Icon from "@/components/Icon";
+import { storageGet, storageSet } from "@/lib/storage";
+
+const TIMELINES = [
+  { key: "home", label: "홈", icon: "home" },
+  { key: "social", label: "소셜", icon: "users" },
+  { key: "local", label: "로컬", icon: "buildings" },
+  { key: "federated", label: "연합", icon: "globe" },
+] as const;
+
+type TimelineType = (typeof TIMELINES)[number]["key"];
+
+const DEFAULT_COLUMNS: TimelineType[] = ["home", "social", "local", "federated"];
+const STORAGE_KEY = "writ:deck:columns:v1";
+const PAGE_SIZE = 20;
+
+function isTimelineType(value: unknown): value is TimelineType {
+  return typeof value === "string" && TIMELINES.some((t) => t.key === value);
+}
+
+function mergeUniquePosts(prev: PostData[], incoming: PostData[]): PostData[] {
+  const seen = new Set(prev.map((p) => p.id));
+  return [...prev, ...incoming.filter((p) => !seen.has(p.id))];
+}
+
+function loadColumns(): TimelineType[] {
+  const raw = storageGet(STORAGE_KEY);
+  if (!raw) return DEFAULT_COLUMNS;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_COLUMNS;
+    const valid = parsed.filter(isTimelineType);
+    if (valid.length || parsed.length === 0) return valid;
+    return DEFAULT_COLUMNS;
+  } catch {
+    return DEFAULT_COLUMNS;
+  }
+}
+
+function DeckColumn({
+  type,
+  globalRefresh,
+  onRemove,
+}: {
+  type: TimelineType;
+  globalRefresh: number;
+  onRemove: () => void;
+}) {
+  const meta = TIMELINES.find((t) => t.key === type)!;
+  const [posts, setPosts] = useState<PostData[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const loadingMoreRef = useRef(false);
+  const requestKey = `${type}|${reloadKey}|${globalRefresh}`;
+  const generationRef = useRef(requestKey);
+  const loading = loadedKey !== requestKey;
+
+  useEffect(() => {
+    let cancelled = false;
+    generationRef.current = requestKey;
+    api
+      .timeline(type, PAGE_SIZE)
+      .then((data) => {
+        if (cancelled) return;
+        setPosts(data.posts);
+        setCursor(data.cursor ?? null);
+        setHasMore(data.has_more);
+        setErrorKey(null);
+        setLoadedKey(requestKey);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setPosts([]);
+        setCursor(null);
+        setHasMore(false);
+        setErrorKey(requestKey);
+        setLoadedKey(requestKey);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [requestKey, type]);
+
+  const loadMore = useCallback(async () => {
+    if (loadingMoreRef.current || !hasMore) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    const generation = generationRef.current;
+    try {
+      const data = await api.timeline(type, PAGE_SIZE, cursor);
+      if (generation !== generationRef.current) return;
+      setPosts((prev) => mergeUniquePosts(prev, data.posts));
+      setCursor(data.cursor ?? null);
+      setHasMore(data.has_more);
+    } catch {
+      // 다음 스크롤에서 다시 시도한다.
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  }, [cursor, hasMore, type]);
+
+  const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el || loadingMoreRef.current || !hasMore) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 320) {
+      void loadMore();
+    }
+  }, [hasMore, loadMore]);
+
+  const handleUpdate = useCallback((post: PostData, updated?: PostData) => {
+    if (updated) {
+      setPosts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    } else {
+      setReloadKey((k) => k + 1);
+    }
+  }, []);
+
+  const handleDelete = useCallback((post: PostData) => {
+    setPosts((prev) => prev.filter((p) => p.id !== post.id));
+  }, []);
+
+  const refresh = () => setReloadKey((k) => k + 1);
+  const error = errorKey === requestKey && !loading;
+
+  return (
+    <section className="deck-column" aria-label={`${meta.label} 타임라인`}>
+      <header className="deck-column-header">
+        <div className="deck-column-title">
+          <Icon name={meta.icon} />
+          <span>{meta.label}</span>
+          {!loading && <span className="deck-column-count">{posts.length}</span>}
+        </div>
+        <div className="deck-column-actions">
+          <button
+            type="button"
+            className="action-btn"
+            onClick={refresh}
+            title="새로고침"
+            aria-label={`${meta.label} 새로고침`}
+          >
+            <Icon name="refresh" size={14} />
+          </button>
+          <button
+            type="button"
+            className="action-btn"
+            onClick={onRemove}
+            title="칼럼 닫기"
+            aria-label={`${meta.label} 칼럼 닫기`}
+          >
+            <Icon name="x" size={14} />
+          </button>
+        </div>
+      </header>
+      <div className="deck-column-posts" ref={scrollRef} onScroll={handleScroll}>
+        {loading ? (
+          <p className="empty-state deck-column-state">불러오는 중...</p>
+        ) : error ? (
+          <div className="empty-state deck-column-state">
+            <p>불러오지 못했습니다.</p>
+            <button type="button" className="btn btn-small btn-outline" onClick={refresh}>
+              다시 시도
+            </button>
+          </div>
+        ) : posts.length === 0 ? (
+          <p className="empty-state deck-column-state">게시글이 없습니다.</p>
+        ) : (
+          <>
+            {posts.map((post) => (
+              <PostCard
+                key={post.id}
+                post={post}
+                onUpdate={handleUpdate}
+                onDelete={handleDelete}
+              />
+            ))}
+            {loadingMore && <p className="empty-state deck-column-state">불러오는 중...</p>}
+            {!hasMore && <p className="deck-column-end">끝</p>}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export default function DeckPage() {
+  const { user, loading: authLoading } = useAuth();
+  const [columns, setColumns] = useState<TimelineType[]>(DEFAULT_COLUMNS);
+  const [globalRefresh, setGlobalRefresh] = useState(0);
+
+  useEffect(() => {
+    const id = setTimeout(() => setColumns(loadColumns()), 0);
+    return () => clearTimeout(id);
+  }, []);
+
+  const toggleColumn = (type: TimelineType) => {
+    const next = columns.includes(type)
+      ? columns.filter((t) => t !== type)
+      : [...columns, type];
+    setColumns(next);
+    storageSet(STORAGE_KEY, JSON.stringify(next));
+  };
+
+  return (
+    <div className="deck-page">
+      <div className="deck-toolbar">
+        <div className="deck-title">
+          <Icon name="deck" />
+          <h2>덱 모드</h2>
+        </div>
+        <div className="deck-toggles">
+          {TIMELINES.map((t) => {
+            const active = columns.includes(t.key);
+            return (
+              <button
+                key={t.key}
+                type="button"
+                className={`btn btn-small ${active ? "btn-primary" : "btn-outline"}`}
+                onClick={() => toggleColumn(t.key)}
+                title={active ? `${t.label} 칼럼 닫기` : `${t.label} 칼럼 열기`}
+              >
+                <Icon name={t.icon} size={14} />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          className="btn btn-small btn-outline deck-refresh-all"
+          onClick={() => setGlobalRefresh((n) => n + 1)}
+          disabled={columns.length === 0}
+        >
+          <Icon name="refresh" size={14} /> 모두 새로고침
+        </button>
+      </div>
+
+      {authLoading ? (
+        <p className="empty-state">로딩 중...</p>
+      ) : !user ? (
+        <div className="empty-state deck-login">
+          <p>덱 모드를 사용하려면 로그인이 필요합니다.</p>
+          <Link href="/login" className="btn btn-primary">로그인</Link>
+        </div>
+      ) : columns.length === 0 ? (
+        <p className="empty-state">위에서 타임라인을 선택해 칼럼을 추가하세요.</p>
+      ) : (
+        <div className="deck-columns">
+          {columns.map((type) => (
+            <DeckColumn
+              key={type}
+              type={type}
+              globalRefresh={globalRefresh}
+              onRemove={() => toggleColumn(type)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
