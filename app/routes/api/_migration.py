@@ -13,6 +13,7 @@ from app.db.database import get_session
 from app.db.mention_resolver import _resolve_remote_user
 from app.models import Follow, Notification, Novel, User
 from app.utils.log import log_admin_action
+from app.utils.user_content import purge_user_content
 
 logger = logging.getLogger("writ.api.migration")
 
@@ -129,6 +130,7 @@ def _migrate_out_to_remote(request: Request, user, target_handle: str):
         db.moved_to = new_actor_url
         db.session_token = ""
         db.aliases = []
+        purge_user_content(s, db.id)
         s.commit()
 
     log_admin_action(
@@ -173,6 +175,7 @@ def api_approve_migrate(request: Request, notification_id: int = Form(...)):
             from_user.session_token = ""
             from_user.moved_to = f"{BASE_URL}/@{user.username}"
             from_user.aliases = []
+            purge_user_content(s, from_user_id)
 
         s.delete(n)
         s.commit()
