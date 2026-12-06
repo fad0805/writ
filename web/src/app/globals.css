@@ -221,36 +221,6 @@ a:hover { color: var(--accent-light); text-decoration: none; }
   margin: 9px 0 !important;
 }
 
-.sidebar-tag-section {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 2px 0 4px;
-}
-.sidebar-tag-link {
-  display: block;
-  padding: 4px 12px;
-  border-radius: 8px;
-  color: var(--text-secondary);
-  font-size: 0.9em;
-  line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sidebar-tag-link:hover {
-  background: var(--border);
-  color: var(--text-white);
-  text-decoration: none;
-}
-.dark-theme .sidebar-tag-link { color: #ccc; }
-.dark-theme .sidebar-tag-link:hover { color: #fff; background: #3a3a52; }
-.sidebar-tag-all {
-  padding: 2px 12px;
-  font-size: 0.82em;
-  color: var(--accent);
-}
-
 /* ── Tag pages ── */
 .tag-page-layout {
   min-width: 0;

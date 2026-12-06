@@ -9,7 +9,6 @@ import Avatar from "./Avatar";
 import AccountSwitcher from "./AccountSwitcher";
 import { subscribeAnnouncementStatus, refreshAnnouncementStatus } from "@/lib/announcements";
 import { storageGet } from "@/lib/storage";
-import { api, TagData } from "@/lib/api";
 
 function NavItem({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {
   const handleClick = (e: React.MouseEvent) => {
@@ -43,24 +42,6 @@ export default function Sidebar() {
   const [showAccountSwitcher, setShowAccountSwitcher] = useState(false);
   const [hasAnnouncement, setHasAnnouncement] = useState(false);
   const [unreadAnnouncement, setUnreadAnnouncement] = useState(false);
-  const [followedTags, setFollowedTags] = useState<TagData[]>([]);
-
-  useEffect(() => {
-    if (!user) return;
-    let cancelled = false;
-    const load = () => {
-      api
-        .getFollowedTags("post")
-        .then((d) => { if (!cancelled) setFollowedTags(d.tags); })
-        .catch(() => {});
-    };
-    load();
-    window.addEventListener("tagfollowchange", load);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("tagfollowchange", load);
-    };
-  }, [user]);
 
   useEffect(() => {
     fetch("/api/server-info")
@@ -318,22 +299,6 @@ export default function Sidebar() {
         <NavItem href="/tags/followed" active={isActive("/tags/followed")}>
           <Icon name="tag" /> 팔로우 태그
         </NavItem>
-        {followedTags.length > 0 && (
-          <li className="sidebar-tag-section">
-            {followedTags.slice(0, 8).map((tag) => (
-              <Link
-                key={tag.id}
-                href={`/tags/${encodeURIComponent(tag.name_raw)}`}
-                className="sidebar-tag-link"
-              >
-                #{tag.name}
-              </Link>
-            ))}
-            {followedTags.length > 8 && (
-              <Link href="/tags/followed" className="sidebar-tag-all">모두 보기</Link>
-            )}
-          </li>
-        )}
         <li className="nav-divider" />
         <NavItem href="/series/my" active={isActive("/series/my")}>
           <Icon name="book_solid" /> 내 시리즈
