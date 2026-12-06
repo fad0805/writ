@@ -272,11 +272,27 @@ export default function DeckPage() {
   const [columns, setColumns] = useState<TimelineType[]>(DEFAULT_COLUMNS);
   const [globalRefresh, setGlobalRefresh] = useState(0);
   const [draggingType, setDraggingType] = useState<TimelineType | null>(null);
+  const [showControls, setShowControls] = useState(false);
+  const controlsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const id = setTimeout(() => setColumns(loadColumns()), 0);
     return () => clearTimeout(id);
   }, []);
+
+  useEffect(() => {
+    if (!showControls) return;
+    const onDown = (event: MouseEvent) => {
+      if (
+        controlsRef.current &&
+        !controlsRef.current.contains(event.target as Node)
+      ) {
+        setShowControls(false);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [showControls]);
 
   const saveColumns = (next: TimelineType[]) => {
     setColumns(next);
@@ -312,38 +328,6 @@ export default function DeckPage() {
 
   return (
     <div className="deck-page">
-      <div className="deck-toolbar">
-        <div className="deck-title">
-          <Icon name="deck" />
-          <h2>덱 모드</h2>
-        </div>
-        <div className="deck-toggles">
-          {TIMELINES.map((t) => {
-            const active = columns.includes(t.key);
-            return (
-              <button
-                key={t.key}
-                type="button"
-                className={`btn btn-small ${active ? "btn-primary" : "btn-outline"}`}
-                onClick={() => toggleColumn(t.key)}
-                title={active ? `${t.label} 칼럼 닫기` : `${t.label} 칼럼 열기`}
-              >
-                <Icon name={t.icon} size={14} />
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
-        <button
-          type="button"
-          className="btn btn-small btn-outline deck-refresh-all"
-          onClick={() => setGlobalRefresh((n) => n + 1)}
-          disabled={columns.length === 0}
-        >
-          <Icon name="refresh" size={14} /> 모두 새로고침
-        </button>
-      </div>
-
       {authLoading ? (
         <p className="empty-state">로딩 중...</p>
       ) : !user ? (
@@ -352,7 +336,7 @@ export default function DeckPage() {
           <Link href="/login" className="btn btn-primary">로그인</Link>
         </div>
       ) : columns.length === 0 ? (
-        <p className="empty-state">위에서 타임라인을 선택해 칼럼을 추가하세요.</p>
+        <p className="empty-state">설정 버튼에서 타임라인을 선택해 칼럼을 추가하세요.</p>
       ) : (
         <div className="deck-columns">
           {columns.map((type, index) => (
@@ -376,6 +360,50 @@ export default function DeckPage() {
               }}
             />
           ))}
+        </div>
+      )}
+      {!authLoading && user && (
+        <div className="deck-controls" ref={controlsRef}>
+          <button
+            type="button"
+            className="btn btn-primary deck-controls-toggle"
+            onClick={() => setShowControls((v) => !v)}
+            aria-expanded={showControls}
+            aria-label="칼럼 설정"
+            title="칼럼 설정"
+          >
+            <Icon name="settings" size={18} />
+          </button>
+          {showControls && (
+            <div className="deck-controls-popover">
+              <div className="deck-controls-title">타임라인 칼럼</div>
+              <div className="deck-controls-list">
+                {TIMELINES.map((t) => {
+                  const active = columns.includes(t.key);
+                  return (
+                    <button
+                      key={t.key}
+                      type="button"
+                      className={`btn btn-small ${active ? "btn-primary" : "btn-outline"}`}
+                      onClick={() => toggleColumn(t.key)}
+                      title={active ? `${t.label} 칼럼 닫기` : `${t.label} 칼럼 열기`}
+                    >
+                      <Icon name={t.icon} size={14} />
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                className="btn btn-small btn-outline"
+                onClick={() => setGlobalRefresh((n) => n + 1)}
+                disabled={columns.length === 0}
+              >
+                <Icon name="refresh" size={14} /> 모두 새로고침
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

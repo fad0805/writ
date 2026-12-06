@@ -6282,32 +6282,47 @@ input[type="checkbox"] {
   min-height: 0;
 }
 
-.deck-toolbar {
+.deck-controls {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 100;
+}
+
+.deck-controls-toggle {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 50%;
+  justify-content: center;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+
+.deck-controls-popover {
+  position: absolute;
+  right: 0;
+  bottom: 52px;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 10px;
-  flex-wrap: wrap;
+  width: 250px;
+  padding: 12px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
 }
 
-.deck-title {
+.deck-controls-title {
+  color: var(--text-muted);
+  font-size: 0.8em;
+  font-weight: 600;
+}
+
+.deck-controls-list {
   display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.deck-title h2 {
-  margin: 0;
-  font-size: 1.1em;
-}
-
-.deck-toggles {
-  display: flex;
-  gap: 6px;
   flex-wrap: wrap;
-}
-
-.deck-refresh-all {
-  margin-left: auto;
+  gap: 6px;
 }
 
 .deck-columns {
@@ -6446,8 +6461,13 @@ input[type="checkbox"] {
     padding: 0 12px;
   }
 
-  .deck-refresh-all {
-    margin-left: 0;
+  .deck-controls {
+    right: 12px;
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .deck-controls-popover {
+    width: min(250px, calc(100vw - 24px));
   }
 
   .deck-column {
