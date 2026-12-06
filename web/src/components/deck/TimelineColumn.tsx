@@ -1,0 +1,176 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, PostData } from "@/lib/api";
+import PostCard from "@/components/PostCard";
+import { injectEmojis } from "@/lib/emojis";
+import { onTimelineStream } from "@/lib/timelineStream";
+import DeckColumnFrame from "./DeckColumnFrame";
+import DeckScrollBody from "./DeckScrollBody";
+import type { DeckFrameBase, TimelineKind } from "./config";
+import { PAGE_SIZE } from "./config";
+import {
+  mergeStreamUpdate,
+  mergeUniquePosts,
+  normalizeIncomingBoost,
+  type StreamPostData,
+} from "./helpers";
+
+export default function TimelineColumn({
+  kind,
+  frame,
+  globalRefresh,
+  viewerId,
+}: {
+  kind: TimelineKind;
+  frame: DeckFrameBase;
+  globalRefresh: number;
+  viewerId: number | null;
+}) {
+  const [posts, setPosts] = useState<PostData[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const loadingMoreRef = useRef(false);
+  const generationRef = useRef("");
+  const requestKey = `${kind}|${reloadKey}|${globalRefresh}`;
+  const loading = loadedKey !== requestKey;
+  const error = errorKey === requestKey && !loading;
+
+  useEffect(() => {
+    let cancelled = false;
+    generationRef.current = requestKey;
+    api
+      .timeline(kind, PAGE_SIZE)
+      .then((data) => {
+        if (cancelled) return;
+        setPosts(data.posts);
+        setCursor(data.cursor ?? null);
+        setHasMore(data.has_more);
+        setErrorKey(null);
+        setLoadedKey(requestKey);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setPosts([]);
+        setCursor(null);
+        setHasMore(false);
+        setErrorKey(requestKey);
+        setLoadedKey(requestKey);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [requestKey, kind]);
+
+  useEffect(() => {
+    const deleted = new Set<number>();
+    return onTimelineStream(kind, (raw) => {
+      try {
+        const data = JSON.parse(raw) as StreamPostData;
+        if (data._emojis) injectEmojis(data._emojis);
+        if (typeof data.id !== "number") return;
+
+        if (data.type === "delete") {
+          deleted.add(data.id);
+          setPosts((prev) => prev.filter((p) => p.id !== data.id));
+          return;
+        }
+        if (data.type === "update") {
+          setPosts((prev) =>
+            prev.map((p) => {
+              if (p.id === data.id) return mergeStreamUpdate(p, data);
+              if (p.boost_of_id === data.id) {
+                return { ...mergeStreamUpdate(p, data), id: p.id };
+              }
+              return p;
+            }),
+          );
+          return;
+        }
+        if (data.type === "profile_update") {
+          if (data.avatar && data.user_id != null) {
+            const avatar = data.avatar;
+            const userId = data.user_id;
+            setPosts((prev) =>
+              prev.map((p) =>
+                p.author?.id === userId
+                  ? { ...p, author: { ...p.author, avatar } }
+                  : p,
+              ),
+            );
+          }
+          return;
+        }
+        if (deleted.has(data.id)) return;
+        const post = normalizeIncomingBoost(data, viewerId);
+        setPosts((prev) =>
+          prev.some((p) => p.id === post.id)
+            ? prev
+            : [post, ...prev].slice(0, 200),
+        );
+      } catch {
+        // Ignore malformed stream events.
+      }
+    });
+  }, [kind, viewerId]);
+
+  const loadMore = useCallback(async () => {
+    if (loadingMoreRef.current || !hasMore) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    const generation = generationRef.current;
+    try {
+      const data = await api.timeline(kind, PAGE_SIZE, cursor);
+      if (generation !== generationRef.current) return;
+      setPosts((prev) => mergeUniquePosts(prev, data.posts));
+      setCursor(data.cursor ?? null);
+      setHasMore(data.has_more);
+    } catch {
+      // 다음 스크롤에서 재시도
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  }, [cursor, hasMore, kind]);
+
+  const handleUpdate = useCallback((post: PostData, updated?: PostData) => {
+    if (updated) {
+      setPosts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    } else {
+      setReloadKey((k) => k + 1);
+    }
+  }, []);
+
+  const handleDelete = useCallback((post: PostData) => {
+    setPosts((prev) => prev.filter((p) => p.id !== post.id));
+  }, []);
+
+  const refresh = () => setReloadKey((k) => k + 1);
+
+  return (
+    <DeckColumnFrame frame={{ ...frame, count: posts.length }} onRefresh={refresh}>
+      <DeckScrollBody
+        loading={loading}
+        error={error}
+        isEmpty={posts.length === 0}
+        emptyText="게시글이 없습니다."
+        hasMore={hasMore}
+        loadingMore={loadingMore}
+        onLoadMore={loadMore}
+        onRetry={refresh}
+      >
+        {posts.map((post) => (
+          <PostCard
+            key={post.id}
+            post={post}
+            onUpdate={handleUpdate}
+            onDelete={handleDelete}
+          />
+        ))}
+      </DeckScrollBody>
+    </DeckColumnFrame>
+  );
+}
