@@ -69,7 +69,7 @@ export default function NewNovelPage() {
       form.append("tags", tags);
       form.append("visibility", visibility);
       form.append("status", seriesStatus);
-      form.append("is_sensitive", coverSensitive ? "true" : "");
+      form.append("is_sensitive", coverSensitive ? "true" : "false");
       if (imageFile) form.append("cover_image", imageFile);
       const res = await fetch("/api/series/new", { method: "POST", credentials: "include", body: form });
       const data = await res.json();

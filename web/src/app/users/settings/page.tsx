@@ -16,6 +16,7 @@ export default function SettingsPage() {
   const { refresh: refreshAuth } = useAuth();
   const [defaultVis, setDefaultVis] = useState("public");
   const [showBadge, setShowBadge] = useState(false);
+  const [deckMode, setDeckMode] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
   const [isBot, setIsBot] = useState(false);
   const [followListVis, setFollowListVis] = useState("public");
@@ -37,6 +38,7 @@ export default function SettingsPage() {
       const user = u as User & { is_bot?: boolean };
       setDefaultVis(user.default_visibility || "public");
       setShowBadge(user.show_badge || false);
+      setDeckMode(user.deck_mode || false);
       setIsLocked(user.is_locked || false);
       setIsBot(user.is_bot || false);
       setFollowListVis(user.follow_list_visibility || "public");
@@ -78,9 +80,10 @@ export default function SettingsPage() {
     try {
       const form = new FormData();
       form.append("default_visibility", defaultVis);
-      form.append("show_badge", showBadge ? "true" : "");
-      form.append("is_locked", isLocked ? "true" : "");
-      form.append("is_bot", isBot ? "true" : "");
+      form.append("show_badge", showBadge ? "true" : "false");
+      form.append("deck_mode", deckMode ? "true" : "false");
+      form.append("is_locked", isLocked ? "true" : "false");
+      form.append("is_bot", isBot ? "true" : "false");
       form.append("follow_list_visibility", followListVis);
       form.append("enable_reactions", enableReactions ? "true" : "false");
       const res = await fetch("/api/settings/update", {
@@ -153,6 +156,13 @@ export default function SettingsPage() {
             <label><input type="radio" name="follow_list_vis" value="private" checked={followListVis === "private"} onChange={() => setFollowListVis("private")} /><Icon name="lock" /> 비공개</label>
           </div>
           <p className="form-help">비공개로 설정하면 다른 사용자가 회원님의 팔로워/팔로잉 목록을 볼 수 없으며 숫자가 0으로 표시됩니다.</p>
+        </div>
+        <div className="form-group">
+          <label>
+            <input type="checkbox" checked={deckMode} onChange={(e) => setDeckMode(e.target.checked)} />
+            {" "}<Icon name="deck" /> 덱 모드 (PC)
+          </label>
+          <p className="form-help">PC에서 타임라인을 여러 칼럼으로 표시합니다. 모바일에서는 항상 단일 칼럼으로 표시됩니다.</p>
         </div>
         {(isStaff(user)) && (
           <div className="form-group">

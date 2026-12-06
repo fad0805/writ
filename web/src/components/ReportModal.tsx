@@ -22,7 +22,7 @@ export default function ReportModal({ post, onClose }: { post: PostData; onClose
       form.append("target_type", "post");
       form.append("target_id", String(post.id));
       form.append("reason", reportReason.trim());
-      form.append("forward_to_remote", reportForward ? "true" : "");
+      form.append("forward_to_remote", reportForward ? "true" : "false");
       form.append("rule_ids", JSON.stringify(selectedRuleIds));
       const res = await fetch("/api/reports", { method: "POST", credentials: "include", body: form });
       if (!res.ok) { const d = await res.json(); throw new Error(d.detail || "신고 실패"); }

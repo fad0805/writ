@@ -154,9 +154,6 @@ export default function MobileNav() {
             <Link href="/my" className="mobile-more-item">
               <Icon name="archive" /> <span>내 보관함</span>
             </Link>
-            <Link href="/deck" className="mobile-more-item">
-              <Icon name="deck" /> <span>덱 모드</span>
-            </Link>
             <Link href="/tags/followed" className="mobile-more-item">
               <Icon name="tag" /> <span>팔로우 태그</span>
             </Link>

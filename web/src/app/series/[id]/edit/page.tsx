@@ -98,7 +98,7 @@ export default function EditNovelPage() {
       form.append("tags", tags);
       form.append("visibility", visibility);
       form.append("status", seriesStatus);
-      form.append("is_sensitive", coverSensitive ? "true" : "");
+      form.append("is_sensitive", coverSensitive ? "true" : "false");
       if (imageFile) form.append("cover_image", imageFile);
       else if (removeCover) form.append("remove_cover", "true");
       const res = await fetch(`/api/series/${params.id}/edit`, { method: "POST", credentials: "include", body: form });

@@ -72,6 +72,7 @@ class User(Base):
     is_locked = Column(Boolean, default=False)
     show_badge = Column(Boolean, default=False)
     is_bot = Column(Boolean, default=False)
+    deck_mode = Column(Boolean, default=False)
     display_handle = Column(String(64), default="")
     follow_list_visibility = Column(String(16), default="public")
     custom_fields = Column(JSON, default=list)

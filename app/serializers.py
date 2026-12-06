@@ -426,6 +426,7 @@ def _user_json(u):
         "is_remote": u.is_remote,
         "role": role,
         "show_badge": getattr(u, 'show_badge', False) or False,
+        "deck_mode": bool(getattr(u, 'deck_mode', False)),
         "email_verified": u.email_verified or False,
         "default_visibility": u.default_visibility or "public",
         "display_handle": getattr(u, 'display_handle', '') or "",

@@ -6422,6 +6422,112 @@ input[type="checkbox"] {
   overscroll-behavior-y: contain;
 }
 
+.deck-column-tools {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.deck-column-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.deck-search-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.deck-search-heading {
+  padding: 8px 4px 4px;
+  color: var(--text-muted);
+  font-size: 0.78em;
+  font-weight: 600;
+}
+
+.deck-search-user,
+.deck-search-novel,
+.deck-notif-item {
+  color: inherit;
+  text-decoration: none;
+}
+
+.deck-search-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.deck-search-user > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.deck-search-user span span {
+  color: var(--text-muted);
+  font-size: 0.8em;
+}
+
+.deck-search-novel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.deck-search-novel span {
+  color: var(--text-muted);
+  font-size: 0.8em;
+}
+
+.deck-search-user:hover,
+.deck-search-novel:hover,
+.deck-notif-item:hover {
+  background: var(--bg-tertiary);
+}
+
+.deck-notif-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.deck-notif-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: var(--text-muted);
+}
+
+.deck-notif-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 0.88em;
+  line-height: 1.4;
+}
+
+.deck-notif-body strong {
+  color: var(--text-primary);
+}
+
+.deck-notif-time {
+  color: var(--text-muted);
+  font-size: 0.75em;
+}
+
 .deck-column-posts .post-card {
   padding: 12px;
   margin-bottom: 8px;

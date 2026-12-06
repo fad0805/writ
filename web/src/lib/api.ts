@@ -160,6 +160,7 @@ export interface User {
   remote_url?: string;
   is_sensitive?: boolean;
   show_badge?: boolean;
+  deck_mode?: boolean;
 }
 
 export interface AccountCardData {

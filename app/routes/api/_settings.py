@@ -56,6 +56,7 @@ def api_update_settings(request: Request,
                         is_locked: str | None = Form(None),
                         show_badge: str | None = Form(None),
                         is_bot: str | None = Form(None),
+                        deck_mode: str | None = Form(None),
                         follow_list_visibility: str | None = Form(None),
                         enable_reactions: str | None = Form(None),
                         post_lifetime: int | None = Form(None),
@@ -96,6 +97,9 @@ def api_update_settings(request: Request,
         _is_bot = _b(is_bot)
         if _is_bot is not None:
             db.is_bot = _is_bot
+        _deck_mode = _b(deck_mode)
+        if _deck_mode is not None:
+            db.deck_mode = _deck_mode
         if follow_list_visibility is not None:
             if follow_list_visibility not in ("public", "private"):
                 follow_list_visibility = "public"

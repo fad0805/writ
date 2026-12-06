@@ -13,6 +13,7 @@ import Icon from "@/components/Icon";
 import { injectEmojis } from "@/lib/emojis";
 import { capPosts, pruneDeletedIds } from "@/lib/timeline";
 import { sessionGet, sessionSet, storageGet, storageSet } from "@/lib/storage";
+import { useMediaQuery } from "@/lib/useMediaQuery";
 import Link from "next/link";
 
 const LIMIT = 20;
@@ -146,6 +147,7 @@ export default function TimelinePage() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
   const params = useParams();
+  const isDesktop = useMediaQuery("(min-width: 769px)");
   const tlType = (params.type as string) || "home";
   const [posts, setPosts] = useState<PostData[]>([]);
   const [loading, setLoading] = useState(true);
@@ -791,8 +793,15 @@ export default function TimelinePage() {
     return () => { es?.close(); untrackStream(es); };
   }, [tlType, user?.id, setCache, prependPosts, markDeleted, revalidateAfterGap]);
 
+  useEffect(() => {
+    if (!authLoading && user?.deck_mode && isDesktop === true) {
+      router.replace("/deck");
+    }
+  }, [authLoading, user?.deck_mode, isDesktop, router]);
+
   if (authLoading) return <div className="empty-state">로딩 중...</div>;
   if (!user) return <div className="empty-state">로그인이 필요합니다</div>;
+  if (user.deck_mode && isDesktop === true) return <div className="empty-state">덱 모드로 전환 중...</div>;
 
   return (
     <>

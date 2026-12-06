@@ -135,7 +135,7 @@ export default function Sidebar() {
 
   const isActive = (href: string) => {
     if (!pathname) return false;
-    if (href === "/timeline/home") return pathname.startsWith("/timeline");
+    if (href === "/timeline/home") return pathname.startsWith("/timeline") || pathname.startsWith("/deck");
     if (href === "/series/my") return pathname === "/series/my";
     if (href === "/series") return pathname === "/series";
     if (user && href === `/@${user.username}`) return pathname === `/@${user.username}`;
@@ -279,11 +279,8 @@ export default function Sidebar() {
         </button>
       </div>
       <ul className="nav-links">
-        <NavItem href={`/timeline/${timelineTab}`} active={pathname.startsWith("/timeline")}>
+        <NavItem href={`/timeline/${timelineTab}`} active={pathname.startsWith("/timeline") || pathname.startsWith("/deck")}>
           <Icon name="home_solid" /> 타임라인
-        </NavItem>
-        <NavItem href="/deck" active={isActive("/deck")}>
-          <Icon name="deck" /> 덱 모드
         </NavItem>
         {hasAnnouncement && (
           <NavItem href="/announcements" active={isActive("/announcements")}>
