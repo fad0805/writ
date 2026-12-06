@@ -98,8 +98,8 @@ a:hover { color: var(--accent-light); text-decoration: none; }
 
 .sidebar-header h2 .sidebar-logo-icon,
 .sidebar-header h2 .sidebar-logo-img {
-  width: 1em;
-  height: 1em;
+  width: 1.4em;
+  height: 1.4em;
   flex-shrink: 0;
 }
 
@@ -110,6 +110,12 @@ a:hover { color: var(--accent-light); text-decoration: none; }
 .sidebar-home-link {
   flex: 1;
   min-width: 0;
+}
+
+.sidebar-header > h2 .sidebar-home-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .sidebar-header h2 {
