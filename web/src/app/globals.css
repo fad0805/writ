@@ -96,6 +96,17 @@ a:hover { color: var(--accent-light); text-decoration: none; }
   min-width: 0;
 }
 
+.sidebar-header h2 .sidebar-logo-icon,
+.sidebar-header h2 .sidebar-logo-img {
+  width: 1em;
+  height: 1em;
+  flex-shrink: 0;
+}
+
+.sidebar-header h2 .sidebar-logo-img {
+  margin-right: 0;
+}
+
 .sidebar-home-link {
   flex: 1;
   min-width: 0;
