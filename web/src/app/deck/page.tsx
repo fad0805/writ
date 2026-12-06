@@ -13,6 +13,9 @@ import PostCard from "@/components/PostCard";
 import Icon from "@/components/Icon";
 import Avatar from "@/components/Avatar";
 import { formatRelative } from "@/lib/postContent";
+import { injectEmojis } from "@/lib/emojis";
+import { onNotificationStream } from "@/lib/notificationStream";
+import { onTimelineStream } from "@/lib/timelineStream";
 import { storageGet, storageSet } from "@/lib/storage";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 
@@ -132,6 +135,62 @@ function loadColumns(): DeckColumnConfig[] {
 function mergeUniquePosts(prev: PostData[], incoming: PostData[]): PostData[] {
   const seen = new Set(prev.map((p) => p.id));
   return [...prev, ...incoming.filter((p) => !seen.has(p.id))];
+}
+
+function mergeNewFirst<T extends { id: number }>(prev: T[], incoming: T[]): T[] {
+  const fresh = new Map(incoming.map((item) => [item.id, item]));
+  const updated = prev.map((item) => fresh.get(item.id) ?? item);
+  const existing = new Set(prev.map((item) => item.id));
+  return [...incoming.filter((item) => !existing.has(item.id)), ...updated];
+}
+
+interface StreamPostData extends PostData {
+  type?: "delete" | "update" | "profile_update";
+  user_id?: number;
+  avatar?: string;
+}
+
+function mergeStreamUpdate(existing: PostData, incoming: PostData): PostData {
+  return {
+    ...existing,
+    ...incoming,
+    liked: existing.liked,
+    bookmarked: existing.bookmarked,
+    boosted: existing.boosted,
+    my_vote: existing.my_vote,
+    my_reaction: existing.my_reaction,
+    is_mine: existing.is_mine,
+    is_following_author: existing.is_following_author,
+  };
+}
+
+function normalizeIncomingBoost(post: PostData, viewerId: number | null): PostData {
+  if (!post.boost_of_id) return post;
+  const boostedBy = post.boosted_by || [];
+  return {
+    ...post,
+    boosted: post.boosted || (viewerId != null && boostedBy.some((u) => u.id === viewerId)),
+    is_mine: viewerId != null && post.author ? post.author.id === viewerId : post.is_mine,
+  };
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function postMatchesTag(post: PostData, tag: string): boolean {
+  const name = tag.replace(/^#+/, "").trim();
+  if (!name) return false;
+  const pattern = new RegExp(`#${escapeRegExp(name)}(?![\\w가-힣])`, "i");
+  return pattern.test(post.content || "");
+}
+
+function postMatchesQuery(post: PostData, query: string): boolean {
+  const value = query.trim();
+  if (!value) return false;
+  if (value.startsWith("#")) return postMatchesTag(post, value);
+  const text = (post.content || "").replace(/<[^>]*>/g, " ").toLowerCase();
+  return text.includes(value.toLowerCase());
 }
 
 interface DeckFrameBase {
@@ -325,10 +384,12 @@ function TimelineColumn({
   kind,
   frame,
   globalRefresh,
+  viewerId,
 }: {
   kind: TimelineKind;
   frame: DeckFrameBase;
   globalRefresh: number;
+  viewerId: number | null;
 }) {
   const [posts, setPosts] = useState<PostData[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -368,6 +429,58 @@ function TimelineColumn({
       cancelled = true;
     };
   }, [requestKey, kind]);
+
+  useEffect(() => {
+    const deleted = new Set<number>();
+    return onTimelineStream(kind, (raw) => {
+      try {
+        const data = JSON.parse(raw) as StreamPostData;
+        if (data._emojis) injectEmojis(data._emojis);
+        if (typeof data.id !== "number") return;
+
+        if (data.type === "delete") {
+          deleted.add(data.id);
+          setPosts((prev) => prev.filter((p) => p.id !== data.id));
+          return;
+        }
+        if (data.type === "update") {
+          setPosts((prev) =>
+            prev.map((p) => {
+              if (p.id === data.id) return mergeStreamUpdate(p, data);
+              if (p.boost_of_id === data.id) {
+                return { ...mergeStreamUpdate(p, data), id: p.id };
+              }
+              return p;
+            }),
+          );
+          return;
+        }
+        if (data.type === "profile_update") {
+          if (data.avatar && data.user_id != null) {
+            const avatar = data.avatar;
+            const userId = data.user_id;
+            setPosts((prev) =>
+              prev.map((p) =>
+                p.author?.id === userId
+                  ? { ...p, author: { ...p.author, avatar } }
+                  : p,
+              ),
+            );
+          }
+          return;
+        }
+        if (deleted.has(data.id)) return;
+        const post = normalizeIncomingBoost(data, viewerId);
+        setPosts((prev) =>
+          prev.some((p) => p.id === post.id)
+            ? prev
+            : [post, ...prev].slice(0, 200),
+        );
+      } catch {
+        // Ignore malformed stream events.
+      }
+    });
+  }, [kind, viewerId]);
 
   const loadMore = useCallback(async () => {
     if (loadingMoreRef.current || !hasMore) return;
@@ -507,7 +620,24 @@ function ListingColumn({
     setPosts((prev) => prev.filter((p) => p.id !== post.id));
   }, []);
 
-  const refresh = () => setReloadKey((k) => k + 1);
+  const refresh = useCallback(() => setReloadKey((k) => k + 1), []);
+
+  const sync = useCallback(async () => {
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    try {
+      const fetcher = kind === "bookmarks" ? api.getBookmarks : api.getFavorites;
+      const data = await fetcher(PAGE_SIZE, 0);
+      setPosts((prev) => mergeNewFirst(prev, data.posts));
+    } catch {
+      // 다음 동기화에서 재시도
+    }
+  }, [kind]);
+
+  useEffect(() => {
+    const id = setInterval(() => { void sync(); }, 30000);
+    return () => clearInterval(id);
+  }, [sync]);
+
   const emptyText =
     kind === "bookmarks" ? "북마크한 게시글이 없습니다." : "즐겨찾기한 게시글이 없습니다.";
 
@@ -604,7 +734,19 @@ function NotificationsColumn({
     }
   }, [hasMore, offset]);
 
-  const refresh = () => setReloadKey((k) => k + 1);
+  const refresh = useCallback(() => setReloadKey((k) => k + 1), []);
+
+  const sync = useCallback(async () => {
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    try {
+      const data = await api.getNotifications(undefined, PAGE_SIZE, 0, false);
+      setNotifs((prev) => mergeNewFirst(prev, data.notifications));
+    } catch {
+      // 다음 이벤트에서 재시도
+    }
+  }, []);
+
+  useEffect(() => onNotificationStream(() => { void sync(); }), [sync]);
 
   return (
     <DeckColumnFrame frame={{ ...frame, count: notifs.length }} onRefresh={refresh}>
@@ -733,10 +875,65 @@ function SearchColumn({
     };
   }, [query, requestKey]);
 
-  const refresh = () => {
+  const refresh = useCallback(() => {
     if (!query) return;
     setReloadKey((k) => k + 1);
-  };
+  }, [query]);
+
+  const sync = useCallback(async () => {
+    if (!query || typeof document === "undefined" || document.visibilityState === "hidden") return;
+    try {
+      const data = await api.search(query);
+      setResults(data);
+    } catch {
+      // 다음 동기화에서 재시도
+    }
+  }, [query]);
+
+  useEffect(() => {
+    const id = setInterval(() => { void sync(); }, 30000);
+    return () => clearInterval(id);
+  }, [sync]);
+
+  useEffect(() => {
+    if (!query) return;
+    return onTimelineStream("federated", (raw) => {
+      try {
+        const data = JSON.parse(raw) as StreamPostData;
+        if (data._emojis) injectEmojis(data._emojis);
+        if (typeof data.id !== "number") return;
+        if (data.type === "delete") {
+          setResults((prev) =>
+            prev
+              ? { ...prev, posts: prev.posts.filter((p) => p.id !== data.id) }
+              : prev,
+          );
+          return;
+        }
+        if (data.type === "update") {
+          setResults((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  posts: prev.posts.map((p) =>
+                    p.id === data.id ? mergeStreamUpdate(p, data) : p,
+                  ),
+                }
+              : prev,
+          );
+          return;
+        }
+        if (data.type) return;
+        if (!postMatchesQuery(data, query)) return;
+        setResults((prev) => {
+          if (!prev || prev.posts.some((p) => p.id === data.id)) return prev;
+          return { ...prev, posts: [data, ...prev.posts].slice(0, 50) };
+        });
+      } catch {
+        // Ignore malformed stream events.
+      }
+    });
+  }, [query]);
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -918,7 +1115,53 @@ function TagColumn({
     setPosts((prev) => prev.filter((p) => p.id !== post.id));
   }, []);
 
-  const refresh = () => setReloadKey((k) => k + 1);
+  const refresh = useCallback(() => setReloadKey((k) => k + 1), []);
+
+  const sync = useCallback(async () => {
+    if (!normalizedTag || typeof document === "undefined" || document.visibilityState === "hidden") return;
+    try {
+      const data = await api.getTag(normalizedTag, PAGE_SIZE, 0);
+      setPosts((prev) => mergeNewFirst(prev, data.posts));
+      setTotal(data.total);
+    } catch {
+      // 다음 동기화에서 재시도
+    }
+  }, [normalizedTag]);
+
+  useEffect(() => {
+    const id = setInterval(() => { void sync(); }, 30000);
+    return () => clearInterval(id);
+  }, [sync]);
+
+  useEffect(() => {
+    if (!normalizedTag) return;
+    return onTimelineStream("federated", (raw) => {
+      try {
+        const data = JSON.parse(raw) as StreamPostData;
+        if (data._emojis) injectEmojis(data._emojis);
+        if (typeof data.id !== "number") return;
+        if (data.type === "delete") {
+          setPosts((prev) => prev.filter((p) => p.id !== data.id));
+          return;
+        }
+        if (data.type === "update") {
+          setPosts((prev) =>
+            prev.map((p) => (p.id === data.id ? mergeStreamUpdate(p, data) : p)),
+          );
+          return;
+        }
+        if (data.type) return;
+        if (!postMatchesTag(data, normalizedTag)) return;
+        setPosts((prev) =>
+          prev.some((p) => p.id === data.id)
+            ? prev
+            : [data, ...prev].slice(0, 200),
+        );
+      } catch {
+        // Ignore malformed stream events.
+      }
+    });
+  }, [normalizedTag]);
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -1176,6 +1419,7 @@ export default function DeckPage() {
                   kind={config.kind}
                   frame={frame}
                   globalRefresh={globalRefresh}
+                  viewerId={user?.id ?? null}
                 />
               );
             }

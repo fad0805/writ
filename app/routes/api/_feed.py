@@ -35,7 +35,13 @@ def _parse_cursor(cursor: str | None):
 
 
 @feed_router.get("/timeline/stream")
-async def api_timeline_stream(request: Request, tl_type: str = "home"):
+async def api_timeline_stream(
+    request: Request,
+    tl_type: str = "home",
+    type_: str | None = Query(None, alias="type"),
+):
+    if type_:
+        tl_type = type_
     user = require_auth(request)
     if tl_type not in TIMELINE_LABELS:
         tl_type = "home"
