@@ -272,30 +272,11 @@ export default function DeckPage() {
   const [columns, setColumns] = useState<TimelineType[]>(DEFAULT_COLUMNS);
   const [globalRefresh, setGlobalRefresh] = useState(0);
   const [draggingType, setDraggingType] = useState<TimelineType | null>(null);
-  const deckRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const id = setTimeout(() => setColumns(loadColumns()), 0);
     return () => clearTimeout(id);
   }, []);
-
-  useEffect(() => {
-    const el = deckRef.current;
-    if (!el) return;
-    const handleWheel = (event: WheelEvent) => {
-      const horizontalIntent =
-        event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
-      if (!horizontalIntent) return;
-      const delta = Math.abs(event.deltaX) > 0 ? event.deltaX : event.deltaY;
-      if (!delta) return;
-      event.preventDefault();
-      const scale =
-        event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientWidth : 1;
-      el.scrollLeft += delta * scale;
-    };
-    el.addEventListener("wheel", handleWheel, { passive: false });
-    return () => el.removeEventListener("wheel", handleWheel);
-  }, [user, columns.length]);
 
   const saveColumns = (next: TimelineType[]) => {
     setColumns(next);
@@ -373,7 +354,7 @@ export default function DeckPage() {
       ) : columns.length === 0 ? (
         <p className="empty-state">위에서 타임라인을 선택해 칼럼을 추가하세요.</p>
       ) : (
-        <div className="deck-columns" ref={deckRef}>
+        <div className="deck-columns">
           {columns.map((type, index) => (
             <DeckColumn
               key={type}

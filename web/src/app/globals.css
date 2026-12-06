@@ -6318,7 +6318,6 @@ input[type="checkbox"] {
   overflow-x: auto;
   overflow-y: hidden;
   padding-bottom: 4px;
-  scroll-snap-type: x proximity;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -6333,7 +6332,6 @@ input[type="checkbox"] {
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: 12px;
-  scroll-snap-align: start;
 }
 
 .deck-column-header {
@@ -6405,7 +6403,8 @@ input[type="checkbox"] {
   padding: 0 8px 8px;
   overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: auto;
+  overscroll-behavior-y: contain;
 }
 
 .deck-column-posts .post-card {
