@@ -226,19 +226,32 @@ export default function Sidebar({ deckCollapsed = false, onToggleDeckCollapse }:
           <Link href="/" className="sidebar-home-link">
             {sidebarLogo ? <img src={sidebarLogo} alt="" className="sidebar-logo-img" /> : <span className="sidebar-logo-icon" />} <span>{sidebarServerName}</span>
           </Link>
-          {onToggleDeckCollapse && (
+          {onToggleDeckCollapse && !deckCollapsed && (
             <button
               type="button"
               className="sidebar-collapse-btn"
               onClick={onToggleDeckCollapse}
-              title={deckCollapsed ? "사이드바 펼치기" : "사이드바 접기"}
-              aria-label={deckCollapsed ? "사이드바 펼치기" : "사이드바 접기"}
+              title="사이드바 접기"
+              aria-label="사이드바 접기"
             >
-              <Icon name={deckCollapsed ? "chevron_right" : "chevron_left"} size={16} />
+              <Icon name="chevron_left" size={16} />
             </button>
           )}
         </h2>
       </div>
+      {onToggleDeckCollapse && deckCollapsed && (
+        <div className="sidebar-collapsed-toggle">
+          <button
+            type="button"
+            className="sidebar-collapse-btn"
+            onClick={onToggleDeckCollapse}
+            title="사이드바 펼치기"
+            aria-label="사이드바 펼치기"
+          >
+            <Icon name="chevron_right" size={16} />
+          </button>
+        </div>
+      )}
       {user && <form className="sidebar-search" onSubmit={async (e) => {
         e.preventDefault();
         const q = (e.target as HTMLFormElement).q.value.trim();
