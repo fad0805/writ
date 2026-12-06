@@ -5,6 +5,9 @@ import { api, type NotificationData } from "@/lib/api";
 import Avatar from "@/components/Avatar";
 import Icon from "@/components/Icon";
 import { formatRelative } from "@/lib/postContent";
+import { renderCustomEmojis, renderReaction, useEmojiList, withReactionEmojis, type CustomEmoji } from "@/lib/emojis";
+import { domainFromHandle } from "@/lib/reactions";
+import { sanitizeName } from "@/lib/sanitize";
 import { onNotificationStream } from "@/lib/notificationStream";
 import DeckColumnFrame from "./DeckColumnFrame";
 import DeckScrollBody from "./DeckScrollBody";
@@ -66,10 +69,34 @@ function notificationHref(n: NotificationData): string | null {
   return null;
 }
 
-function NotificationRow({ n }: { n: NotificationData }) {
+function notificationText(n: NotificationData, emojis: CustomEmoji[]) {
+  if (n.type === "like" && n.metadata?.reaction) {
+    const html = sanitizeName(
+      renderReaction(
+        n.metadata.reaction,
+        withReactionEmojis(
+          emojis,
+          n.post?._reaction_emojis,
+          domainFromHandle(n.from_user?.username),
+        ),
+      ),
+    );
+    return (
+      <>
+        님이 <span dangerouslySetInnerHTML={{ __html: html }} /> 리액션했습니다
+      </>
+    );
+  }
+  return NOTIF_TEXT[n.type] || "새 알림이 있습니다";
+}
+
+function NotificationRow({ n, emojis }: { n: NotificationData; emojis: CustomEmoji[] }) {
   const user = n.from_user;
   const name = user?.display_name || user?.username || "";
-  const text = NOTIF_TEXT[n.type] || "새 알림이 있습니다";
+  const nameHtml = name
+    ? sanitizeName(renderCustomEmojis(name, emojis, 14))
+    : "";
+  const text = notificationText(n, emojis);
   const href = notificationHref(n);
   const showAvatar =
     !!user &&
@@ -90,7 +117,7 @@ function NotificationRow({ n }: { n: NotificationData }) {
       </span>
       <span className="deck-notif-body">
         <span>
-          {name && <strong>{name}</strong>} {text}
+          {name && <strong dangerouslySetInnerHTML={{ __html: nameHtml }} />} {text}
         </span>
         <span className="deck-notif-time">
           {n.created_at ? formatRelative(n.created_at) : ""}
@@ -115,6 +142,7 @@ export default function NotificationsColumn({
   frame: DeckFrameBase;
   globalRefresh: number;
 }) {
+  const emojis = useEmojiList();
   const [notifs, setNotifs] = useState<NotificationData[]>([]);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(true);
@@ -203,7 +231,7 @@ export default function NotificationsColumn({
         onRetry={refresh}
       >
         {notifs.map((n) => (
-          <NotificationRow key={n.id} n={n} />
+          <NotificationRow key={n.id} n={n} emojis={emojis} />
         ))}
       </DeckScrollBody>
     </DeckColumnFrame>
