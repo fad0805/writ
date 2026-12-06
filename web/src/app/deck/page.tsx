@@ -47,12 +47,29 @@ function DeckColumn({
   type,
   globalRefresh,
   onRemove,
+  canMoveLeft,
+  canMoveRight,
+  onMoveLeft,
+  onMoveRight,
+  draggingType,
+  onDragStart,
+  onDragEnd,
+  onDropColumn,
 }: {
   type: TimelineType;
   globalRefresh: number;
   onRemove: () => void;
+  canMoveLeft: boolean;
+  canMoveRight: boolean;
+  onMoveLeft: () => void;
+  onMoveRight: () => void;
+  draggingType: TimelineType | null;
+  onDragStart: () => void;
+  onDragEnd: () => void;
+  onDropColumn: () => void;
 }) {
   const meta = TIMELINES.find((t) => t.key === type)!;
+  const [dragOver, setDragOver] = useState(false);
   const [posts, setPosts] = useState<PostData[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(true);
@@ -134,15 +151,71 @@ function DeckColumn({
   const refresh = () => setReloadKey((k) => k + 1);
   const error = errorKey === requestKey && !loading;
 
+  const isDragging = draggingType === type;
+  const dragActive = draggingType !== null;
+
   return (
-    <section className="deck-column" aria-label={`${meta.label} 타임라인`}>
+    <section
+      className={`deck-column${isDragging ? " is-dragging" : ""}${dragOver ? " is-drag-over" : ""}`}
+      aria-label={`${meta.label} 타임라인`}
+      onDragOver={(e) => {
+        if (!dragActive || isDragging) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+      }}
+      onDragEnter={() => {
+        if (dragActive && !isDragging) setDragOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false);
+      }}
+      onDrop={(e) => {
+        if (!dragActive || isDragging) return;
+        e.preventDefault();
+        setDragOver(false);
+        onDropColumn();
+      }}
+    >
       <header className="deck-column-header">
         <div className="deck-column-title">
+          <span
+            className="deck-drag-handle"
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = "move";
+              e.dataTransfer.setData("text/plain", type);
+              onDragStart();
+            }}
+            onDragEnd={onDragEnd}
+            title="드래그해서 순서 변경"
+          >
+            <Icon name="drag" size={14} />
+          </span>
           <Icon name={meta.icon} />
           <span>{meta.label}</span>
           {!loading && <span className="deck-column-count">{posts.length}</span>}
         </div>
         <div className="deck-column-actions">
+          <button
+            type="button"
+            className="action-btn"
+            onClick={onMoveLeft}
+            disabled={!canMoveLeft}
+            title="왼쪽으로 이동"
+            aria-label={`${meta.label} 칼럼을 왼쪽으로 이동`}
+          >
+            <Icon name="chevron_left" size={14} />
+          </button>
+          <button
+            type="button"
+            className="action-btn"
+            onClick={onMoveRight}
+            disabled={!canMoveRight}
+            title="오른쪽으로 이동"
+            aria-label={`${meta.label} 칼럼을 오른쪽으로 이동`}
+          >
+            <Icon name="chevron_right" size={14} />
+          </button>
           <button
             type="button"
             className="action-btn"
@@ -198,18 +271,43 @@ export default function DeckPage() {
   const { user, loading: authLoading } = useAuth();
   const [columns, setColumns] = useState<TimelineType[]>(DEFAULT_COLUMNS);
   const [globalRefresh, setGlobalRefresh] = useState(0);
+  const [draggingType, setDraggingType] = useState<TimelineType | null>(null);
 
   useEffect(() => {
     const id = setTimeout(() => setColumns(loadColumns()), 0);
     return () => clearTimeout(id);
   }, []);
 
+  const saveColumns = (next: TimelineType[]) => {
+    setColumns(next);
+    storageSet(STORAGE_KEY, JSON.stringify(next));
+  };
+
   const toggleColumn = (type: TimelineType) => {
     const next = columns.includes(type)
       ? columns.filter((t) => t !== type)
       : [...columns, type];
-    setColumns(next);
-    storageSet(STORAGE_KEY, JSON.stringify(next));
+    saveColumns(next);
+  };
+
+  const moveColumn = (type: TimelineType, delta: number) => {
+    const index = columns.indexOf(type);
+    const nextIndex = index + delta;
+    if (index < 0 || nextIndex < 0 || nextIndex >= columns.length) return;
+    const next = [...columns];
+    [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+    saveColumns(next);
+  };
+
+  const reorderColumn = (from: TimelineType, to: TimelineType) => {
+    if (from === to) return;
+    const fromIndex = columns.indexOf(from);
+    const toIndex = columns.indexOf(to);
+    if (fromIndex < 0 || toIndex < 0) return;
+    const next = [...columns];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    saveColumns(next);
   };
 
   return (
@@ -257,12 +355,25 @@ export default function DeckPage() {
         <p className="empty-state">위에서 타임라인을 선택해 칼럼을 추가하세요.</p>
       ) : (
         <div className="deck-columns">
-          {columns.map((type) => (
+          {columns.map((type, index) => (
             <DeckColumn
               key={type}
               type={type}
               globalRefresh={globalRefresh}
               onRemove={() => toggleColumn(type)}
+              canMoveLeft={index > 0}
+              canMoveRight={index < columns.length - 1}
+              onMoveLeft={() => moveColumn(type, -1)}
+              onMoveRight={() => moveColumn(type, 1)}
+              draggingType={draggingType}
+              onDragStart={() => setDraggingType(type)}
+              onDragEnd={() => setDraggingType(null)}
+              onDropColumn={() => {
+                if (draggingType && draggingType !== type) {
+                  reorderColumn(draggingType, type);
+                }
+                setDraggingType(null);
+              }}
             />
           ))}
         </div>

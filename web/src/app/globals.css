@@ -6366,6 +6366,39 @@ input[type="checkbox"] {
   margin-left: auto;
 }
 
+.deck-column-actions .action-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.deck-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px;
+  color: var(--text-muted);
+  cursor: grab;
+  border-radius: 4px;
+}
+
+.deck-drag-handle:hover {
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+}
+
+.deck-drag-handle:active {
+  cursor: grabbing;
+}
+
+.deck-column.is-dragging {
+  opacity: 0.45;
+}
+
+.deck-column.is-drag-over {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
 .deck-column-posts {
   flex: 1;
   min-height: 0;

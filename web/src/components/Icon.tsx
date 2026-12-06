@@ -1,7 +1,7 @@
 import React from "react";
 import type { IconType } from "react-icons";
 import { GiShield } from "react-icons/gi";
-import { LuBuilding2, LuColumns3 } from "react-icons/lu";
+import { LuBuilding2, LuColumns3, LuGripVertical } from "react-icons/lu";
 import { RiBookShelfFill } from "react-icons/ri";
 import {
   FiArchive,
@@ -14,6 +14,7 @@ import {
   FiCheck,
   FiChevronDown,
   FiChevronLeft,
+  FiChevronRight,
   FiChevronUp,
   FiEdit,
   FiEye,
@@ -118,6 +119,8 @@ const ICONS: Record<string, IconType> = {
   chevron_up: FiChevronUp,
   chevron_down: FiChevronDown,
   chevron_left: FiChevronLeft,
+  chevron_right: FiChevronRight,
+  drag: LuGripVertical,
   bookmark: FiBookmark,
   bookmark_solid: FaBookmark,
   chart: FiBarChart2,
