@@ -41,6 +41,8 @@ def api_users_autocomplete(request: Request, q: str = Query("")):
         return {"users": []}
     with get_session() as s:
         matches = s.query(User).filter(
+            User.is_suspended == False,
+            User.is_deactivated == False,
             username_prefix_like(User.username, query),
         ).limit(5).all()
         if not matches:

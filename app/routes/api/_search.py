@@ -27,6 +27,8 @@ def api_search_series(request: Request, q: str = Query("")):
         return {"series": []}
     with get_session() as s:
         qb = _apply_latest_activity_order(s.query(Novel).filter(
+            Novel.author.has(User.is_suspended == False),
+            Novel.author.has(User.is_deactivated == False),
             or_(Novel.visibility.in_(["public", "unlisted"]), Novel.author_id == user.id)
         ), s)
         if query:
@@ -69,6 +71,7 @@ def api_explore(request: Request, limit: int = Query(20, le=100), offset: int = 
             Post.is_deleted == False,
             Post.in_reply_to_id == None,
             Post.author.has(User.is_suspended == False),
+            Post.author.has(User.is_deactivated == False),
         ).order_by(
             desc(Post.created_at)
         ).offset(offset).limit(limit + 1).all()
@@ -122,6 +125,8 @@ def api_explore(request: Request, limit: int = Query(20, le=100), offset: int = 
             novels = _apply_latest_activity_order(s.query(Novel).filter(
                 Novel.visibility == "public",
                 Novel.is_published == True,
+                Novel.author.has(User.is_suspended == False),
+                Novel.author.has(User.is_deactivated == False),
             ), s).limit(20).all()
 
         return {
@@ -162,6 +167,7 @@ def api_search(request: Request, q: str = Query(""), author: str = Query("")):
                         Post.tag_list.any(name=tag.name),
                         Post.is_deleted == False,
                         Post.author.has(User.is_suspended == False),
+                        Post.author.has(User.is_deactivated == False),
                     )
                 )
                 # 2. 소설(Novel) 쿼리 💡 (오류 방지를 위해 tag가 확실히 있을 때만 돌도록 안으로 이동)
@@ -170,6 +176,8 @@ def api_search(request: Request, q: str = Query(""), author: str = Query("")):
                         Novel.tag_list.any(name=tag.name),
                         Novel.is_published == True,
                         Novel.visibility != "private",
+                        Novel.author.has(User.is_suspended == False),
+                        Novel.author.has(User.is_deactivated == False),
                     )
                 ).order_by(desc(Novel.updated_at)).limit(20).all()
 
@@ -179,6 +187,7 @@ def api_search(request: Request, q: str = Query(""), author: str = Query("")):
                     Post.content.ilike(pattern),
                     Post.is_deleted == False,
                     Post.author.has(User.is_suspended == False),
+                    Post.author.has(User.is_deactivated == False),
                 )
             )
 
@@ -186,6 +195,8 @@ def api_search(request: Request, q: str = Query(""), author: str = Query("")):
                 or_(Novel.title.ilike(pattern), Novel.description.ilike(pattern)),
                 Novel.is_published == True,
                 Novel.visibility != "private",
+                Novel.author.has(User.is_suspended == False),
+                Novel.author.has(User.is_deactivated == False),
             ), s).limit(20).all()
 
         posts = []
@@ -212,12 +223,14 @@ def api_search(request: Request, q: str = Query(""), author: str = Query("")):
         local_users = s.query(User).filter(
             User.is_remote == False,
             User.is_suspended == False,
+            User.is_deactivated == False,
             or_(User.username.ilike(pattern), User.display_name.ilike(pattern)),
         ).limit(20).all()
 
         remote_users = s.query(User).filter(
             User.is_remote == True,
             User.is_suspended == False,
+            User.is_deactivated == False,
             or_(User.username.ilike(pattern), User.display_name.ilike(pattern)),
         ).limit(10).all()
 

@@ -43,6 +43,7 @@ def search_v2(
     if not type or type == "accounts":
         users = db.query(User).filter(
             User.is_suspended == False,
+            User.is_deactivated == False,
             or_(
                 User.username.ilike(f"%{query_lower}%"),
                 User.display_name.ilike(f"%{query_lower}%"),
@@ -56,6 +57,8 @@ def search_v2(
             Post.is_deleted == False,
             Post.visibility.in_(["public", "home"]),
             Post.content.ilike(f"%{query_lower}%"),
+            Post.author.has(User.is_suspended == False),
+            Post.author.has(User.is_deactivated == False),
         ).order_by(Post.id.desc()).limit(limit).all()
         maps = _build_status_maps(posts, db, viewer)
         result["statuses"] = [s for p in posts if (s := _status_json(p, db, viewer, **maps))]
