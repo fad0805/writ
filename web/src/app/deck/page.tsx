@@ -166,6 +166,7 @@ function DeckColumnFrame({
     <section
       className={`deck-column${isDragging ? " is-dragging" : ""}${dragOver ? " is-drag-over" : ""}`}
       aria-label={`${frame.label} 칼럼`}
+      data-column-kind={frame.kind}
       onDragOver={(event) => {
         if (!dragActive || isDragging) return;
         event.preventDefault();
@@ -753,6 +754,7 @@ function SearchColumn({
     <DeckColumnFrame frame={{ ...frame, count: totalResults }} onRefresh={refresh}>
       <form className="deck-column-tools" onSubmit={submit}>
         <input
+          type="text"
           className="cw-input deck-column-input"
           value={input}
           onChange={(event) => setInput(event.target.value)}
@@ -940,6 +942,7 @@ function TagColumn({
     >
       <form className="deck-column-tools" onSubmit={submit}>
         <input
+          type="text"
           className="cw-input deck-column-input"
           value={input}
           onChange={(event) => setInput(event.target.value)}
@@ -984,6 +987,8 @@ export default function DeckPage() {
   const [draggingKind, setDraggingKind] = useState<ColumnKind | null>(null);
   const [showControls, setShowControls] = useState(false);
   const controlsRef = useRef<HTMLDivElement>(null);
+  const deckRef = useRef<HTMLDivElement | null>(null);
+  const pendingScrollRef = useRef<ColumnKind | null>(null);
   const redirectToSingle = !authLoading && !!user && (!user.deck_mode || isDesktop === false);
 
   useEffect(() => {
@@ -1006,6 +1011,22 @@ export default function DeckPage() {
     return () => document.removeEventListener("mousedown", onDown);
   }, [showControls]);
 
+  useEffect(() => {
+    const kind = pendingScrollRef.current;
+    if (!kind) return;
+    pendingScrollRef.current = null;
+    const deck = deckRef.current;
+    if (!deck) return;
+    const target = deck.querySelector<HTMLElement>(
+      `[data-column-kind="${kind}"]`,
+    );
+    target?.scrollIntoView({
+      behavior: "smooth",
+      inline: "nearest",
+      block: "nearest",
+    });
+  }, [columns]);
+
   const saveColumns = (next: DeckColumnConfig[]) => {
     setColumns(next);
     storageSet(STORAGE_KEY, JSON.stringify(next));
@@ -1025,6 +1046,7 @@ export default function DeckPage() {
     if (index < 0 || nextIndex < 0 || nextIndex >= columns.length) return;
     const next = [...columns];
     [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+    pendingScrollRef.current = kind;
     saveColumns(next);
   };
 
@@ -1036,6 +1058,7 @@ export default function DeckPage() {
     const next = [...columns];
     const [moved] = next.splice(fromIndex, 1);
     next.splice(toIndex, 0, moved);
+    pendingScrollRef.current = from;
     saveColumns(next);
   };
 
@@ -1059,7 +1082,7 @@ export default function DeckPage() {
       ) : columns.length === 0 ? (
         <p className="empty-state">설정 버튼에서 칼럼을 추가하세요.</p>
       ) : (
-        <div className="deck-columns">
+        <div className="deck-columns" ref={deckRef}>
           {columns.map((config, index) => {
             const def = COLUMN_DEFS.find((d) => d.kind === config.kind)!;
             const frame: DeckFrameBase = {

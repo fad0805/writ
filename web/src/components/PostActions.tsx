@@ -1,5 +1,5 @@
 "use client";
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { FaBookmark, FaRegBookmark } from "react-icons/fa6";
 import { PostData, User } from "@/lib/api";
 import Icon from "./Icon";
@@ -30,6 +30,26 @@ export default React.memo(function PostActions({ post, currentUser, liked, likes
   onDelete: () => void;
   onReport: () => void;
 }) {
+  const moreRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showMoreActions) return;
+    const onDown = (event: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(event.target as Node)) {
+        onToggleMore();
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onToggleMore();
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [showMoreActions, onToggleMore]);
+
   const canBoost = !boosted && (post.visibility === "mention" || (!post.is_mine && post.visibility === "followers"));
   const moreActionsVisible = post.is_mine || currentUser?.is_admin || (currentUser && !post.is_mine);
 
@@ -58,7 +78,7 @@ export default React.memo(function PostActions({ post, currentUser, liked, likes
         {bookmarked ? <FaBookmark size={18} /> : <FaRegBookmark size={18} />}
       </button>
       {moreActionsVisible && (
-        <div className="post-actions-more" onClick={(e) => e.stopPropagation()}>
+        <div className="post-actions-more" ref={moreRef} onClick={(e) => e.stopPropagation()}>
           <button onClick={onToggleMore} className="action-btn post-actions-more-btn">
             <Icon name="more_horizontal" />
           </button>
