@@ -222,20 +222,22 @@ export default function Sidebar({ deckCollapsed = false, onToggleDeckCollapse }:
   return (
     <aside className={`sidebar${deckCollapsed ? " collapsed" : ""}`}>
       <div className="sidebar-header">
-        <Link href="/" className="sidebar-home-link">
-          <h2 style={{ "--title-size": `${Math.max(0.75, 1.4 - sidebarServerName.length * 0.035)}em` } as React.CSSProperties}>{sidebarLogo ? <img src={sidebarLogo} alt="" className="sidebar-logo-img" /> : <span className="sidebar-logo-icon" />} <span>{sidebarServerName}</span></h2>
-        </Link>
-        {onToggleDeckCollapse && (
-          <button
-            type="button"
-            className="sidebar-collapse-btn"
-            onClick={onToggleDeckCollapse}
-            title={deckCollapsed ? "사이드바 펼치기" : "사이드바 접기"}
-            aria-label={deckCollapsed ? "사이드바 펼치기" : "사이드바 접기"}
-          >
-            <Icon name={deckCollapsed ? "chevron_right" : "chevron_left"} size={16} />
-          </button>
-        )}
+        <h2 style={{ "--title-size": `${Math.max(0.75, 1.4 - sidebarServerName.length * 0.035)}em` } as React.CSSProperties}>
+          <Link href="/" className="sidebar-home-link">
+            {sidebarLogo ? <img src={sidebarLogo} alt="" className="sidebar-logo-img" /> : <span className="sidebar-logo-icon" />} <span>{sidebarServerName}</span>
+          </Link>
+          {onToggleDeckCollapse && (
+            <button
+              type="button"
+              className="sidebar-collapse-btn"
+              onClick={onToggleDeckCollapse}
+              title={deckCollapsed ? "사이드바 펼치기" : "사이드바 접기"}
+              aria-label={deckCollapsed ? "사이드바 펼치기" : "사이드바 접기"}
+            >
+              <Icon name={deckCollapsed ? "chevron_right" : "chevron_left"} size={16} />
+            </button>
+          )}
+        </h2>
       </div>
       {user && <form className="sidebar-search" onSubmit={async (e) => {
         e.preventDefault();
