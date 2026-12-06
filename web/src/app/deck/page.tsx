@@ -989,6 +989,46 @@ export default function DeckPage() {
   const controlsRef = useRef<HTMLDivElement>(null);
   const deckRef = useRef<HTMLDivElement | null>(null);
   const pendingScrollRef = useRef<ColumnKind | null>(null);
+  const autoScrollRef = useRef<{ dir: number; raf: number } | null>(null);
+
+  const stopAutoScroll = useCallback(() => {
+    if (autoScrollRef.current) {
+      cancelAnimationFrame(autoScrollRef.current.raf);
+      autoScrollRef.current = null;
+    }
+  }, []);
+
+  const startAutoScroll = useCallback(
+    (dir: number) => {
+      if (autoScrollRef.current) {
+        autoScrollRef.current.dir = dir;
+        return;
+      }
+      const tick = () => {
+        const deck = deckRef.current;
+        const state = autoScrollRef.current;
+        if (!deck || !state) return;
+        const max = deck.scrollWidth - deck.clientWidth;
+        if (
+          (state.dir < 0 && deck.scrollLeft <= 0) ||
+          (state.dir > 0 && deck.scrollLeft >= max)
+        ) {
+          stopAutoScroll();
+          return;
+        }
+        deck.scrollLeft += state.dir * 10;
+        state.raf = requestAnimationFrame(tick);
+      };
+      autoScrollRef.current = { dir, raf: requestAnimationFrame(tick) };
+    },
+    [stopAutoScroll],
+  );
+
+  useEffect(() => {
+    if (!draggingKind) stopAutoScroll();
+  }, [draggingKind, stopAutoScroll]);
+
+  useEffect(() => () => stopAutoScroll(), [stopAutoScroll]);
   const redirectToSingle = !authLoading && !!user && (!user.deck_mode || isDesktop === false);
 
   useEffect(() => {
@@ -1082,7 +1122,31 @@ export default function DeckPage() {
       ) : columns.length === 0 ? (
         <p className="empty-state">설정 버튼에서 칼럼을 추가하세요.</p>
       ) : (
-        <div className="deck-columns" ref={deckRef}>
+        <div
+          className="deck-columns"
+          ref={deckRef}
+          onDragOver={(event) => {
+            if (!draggingKind) return;
+            event.preventDefault();
+            const deck = deckRef.current;
+            if (!deck) return;
+            const rect = deck.getBoundingClientRect();
+            const edge = 80;
+            if (event.clientX < rect.left + edge) {
+              startAutoScroll(-1);
+            } else if (event.clientX > rect.right - edge) {
+              startAutoScroll(1);
+            } else {
+              stopAutoScroll();
+            }
+          }}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+              stopAutoScroll();
+            }
+          }}
+          onDrop={stopAutoScroll}
+        >
           {columns.map((config, index) => {
             const def = COLUMN_DEFS.find((d) => d.kind === config.kind)!;
             const frame: DeckFrameBase = {

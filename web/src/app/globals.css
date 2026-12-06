@@ -6443,7 +6443,7 @@ input[type="checkbox"] {
   min-height: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  padding-bottom: 4px;
+  padding: 4px 4px 8px;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -6455,9 +6455,14 @@ input[type="checkbox"] {
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  background: var(--bg-secondary);
+  background: var(--bg-tertiary);
   border: 1px solid var(--border);
   border-radius: 12px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.08);
+}
+
+.dark-theme .deck-column {
+  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.35);
 }
 
 .deck-column-header {
@@ -6708,5 +6713,15 @@ input.deck-column-input {
   .deck-column {
     flex-basis: calc(100vw - 24px);
     max-width: calc(100vw - 24px);
+  }
+}
+
+@media (min-width: 769px) {
+  .layout-deck .main-content {
+    padding: 10px 12px;
+  }
+
+  .deck-page {
+    height: calc(100vh - 20px);
   }
 }
