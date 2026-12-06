@@ -6354,7 +6354,7 @@ input[type="checkbox"] {
   width: 100%;
   justify-content: center;
   margin-bottom: 0;
-  padding-bottom: 0;
+  padding-bottom: 8px;
 }
 
 .sidebar.collapsed .sidebar-home-link > span:not(.sidebar-logo-icon) {
