@@ -6368,7 +6368,10 @@ input[type="checkbox"] {
 .sidebar.collapsed .user-info-link {
   display: flex;
   justify-content: center;
-  padding: 4px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
 }
 
 .sidebar.collapsed .nav-links li a {
