@@ -153,6 +153,27 @@ class SeriesFollow(Base):
     novel = relationship("Novel", lazy="selectin")
 
 
+class TagFollow(Base):
+    """해시태그 팔로우.
+
+    target_type으로 게시글 태그("post")와 시리즈 태그("series") 팔로우를
+    구분한다. 지금은 게시글 태그만 사용하지만, 같은 Tag를 공유하므로
+    시리즈 해시태그 팔로우를 추가할 때도 이 테이블을 그대로 쓴다.
+    """
+    __tablename__ = "tag_follows"
+    __table_args__ = (
+        UniqueConstraint("user_id", "tag_id", "target_type", name="uq_tag_follows_user_tag_type"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    tag_id = Column(Integer, ForeignKey("tags.id"), nullable=False, index=True)
+    target_type = Column(String(16), default="post", nullable=False, server_default="post")
+    created_at = Column(DateTime(timezone=True), default=now)
+
+    tag = relationship("Tag", lazy="selectin")
+
+
 post_tags = Table(
     "post_tags", Base.metadata,
     Column("post_id", Integer, ForeignKey("posts.id"), primary_key=True),

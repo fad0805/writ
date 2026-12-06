@@ -300,7 +300,7 @@ def process_remote_post(sanitized_content: str, post: dict) -> str:
                 tag_name = tag_name_match.group(1)
                 a_tag.clear()
                 a_tag.string = f"#{tag_name}"
-                a_tag["href"] = f"/explore?q={quote(f'#{tag_name}')}"
+                a_tag["href"] = f"/tags/{quote(tag_name, safe='')}"
                 a_tag["class"] = "hashtag"
                 a_tag.attrs.pop("target", None)
                 continue
@@ -368,7 +368,7 @@ def process_local_post(text: str) -> str:
         new_text = re.sub(r'(?<![A-Za-z0-9_."=/-])@([A-Za-z0-9_.-]+)(?!@[A-Za-z0-9_.-]+\.)(?!@)(?![A-Za-z0-9_.-])',
                           r'<a href="/@\1" class="u-url mention">@\1</a>', new_text)
         new_text = re.sub(r'(?<![A-Za-z0-9_."=-])#([A-Za-z0-9가-힣_]+)(?![A-Za-z0-9가-힣_])',
-                          lambda m: f'<a href="/explore?q={quote(f"#{m.group(1)}")}" rel="tag" class="mention hashtag">#{m.group(1)}</a>', new_text)
+                          lambda m: f'<a href="/tags/{quote(m.group(1), safe="")}" rel="tag" class="mention hashtag">#{m.group(1)}</a>', new_text)
         if new_text != text_str:
             new_soup = BeautifulSoup(new_text, "html.parser")
             for child in list(new_soup.contents):

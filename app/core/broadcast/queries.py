@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 
-from app.models import Follow, Post, User
+from app.models import Follow, Post, TagFollow, User
 
 
 def _load_follower_ids(session: Session, author_id: int) -> set[int]:
@@ -42,6 +42,20 @@ def _load_home_follow_map(session: Session, home_uids: set[int]) -> dict[int, se
         ).all():
             home_follows.setdefault(int(f.follower_id), set()).add(int(f.following_id))
     return home_follows
+
+
+def _load_tag_follow_map(session: Session, home_uids: set[int]) -> dict[int, set[int]]:
+    """user_id -> 팔로우한 게시글 태그 id 집합."""
+    tag_follows: dict[int, set[int]] = {}
+    if home_uids:
+        for user_id, tag_id in session.query(
+            TagFollow.user_id, TagFollow.tag_id
+        ).filter(
+            TagFollow.user_id.in_(home_uids),
+            TagFollow.target_type == "post",
+        ).all():
+            tag_follows.setdefault(int(user_id), set()).add(int(tag_id))
+    return tag_follows
 
 
 def _load_post_for_filter(session: Session, post_id: int | None,

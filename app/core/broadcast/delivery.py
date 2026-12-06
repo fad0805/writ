@@ -12,6 +12,7 @@ from app.core.broadcast.queries import (
     _load_home_follow_map,
     _load_post_for_filter,
     _load_stream_users,
+    _load_tag_follow_map,
 )
 from app.core.timeline_stream import _enqueue, _streams
 from app.db.database import get_session
@@ -46,8 +47,13 @@ def broadcast_post(
             author_is_local = _load_author_is_local(s, post_author_id)
             home_uids, stream_users = _load_stream_users(s, _streams)
             home_follows = _load_home_follow_map(s, home_uids)
+            tag_follows = _load_tag_follow_map(s, home_uids)
             _db_post = _load_post_for_filter(
                 s, post_json.get("id"), post_json.get("_boost_pointer_id"))
+            _post_tag_ids = {
+                int(t.id) for t in (getattr(_db_post, "tag_list", None) or [])
+                if t is not None and t.id is not None
+            } if _db_post and not _db_post.boost_of_id else set()
 
             # 부스트 원본은 1회만 로드해 뷰어별 개별 쿼리를 없앤다
             _boost_originals = {}
@@ -79,8 +85,18 @@ def broadcast_post(
             for _, info in list(_streams.items()):
                 uid = info["user_id"]
                 tl = info["tl_type"]
+                followed_tag_ids = tag_follows.get(uid, set())
                 if post_json.get("type") != "update" and not _should_deliver_fast(uid, tl, post_author_id, post_visibility, follower_ids, author_is_local, mentioned_ids):
-                    continue
+                    # 팔로우한 해시태그가 달린 공개 글은 작성자를 팔로우하지
+                    # 않아도 홈/소셜 스트림으로 전달한다.
+                    if not (
+                        tl in ("home", "social")
+                        and post_visibility == "public"
+                        and _post_tag_ids
+                        and followed_tag_ids
+                        and (_post_tag_ids & followed_tag_ids)
+                    ):
+                        continue
 
                 # Home/social: use unified filter (mention, reply, mute/block, keyword)
                 if tl in ("home", "social") and post_visibility != "mention":
@@ -91,7 +107,10 @@ def broadcast_post(
                         _filter_cache[uid] = _ctx
                     viewer = stream_users.get(uid)
                     following_set = home_follows.get(uid, set()) | {uid}
-                    if _db_post and not should_deliver_post(_db_post, s, viewer, tl, following_set, _filter_cache[uid]):
+                    if _db_post and not should_deliver_post(
+                        _db_post, s, viewer, tl, following_set,
+                        _filter_cache[uid], followed_tag_ids=followed_tag_ids,
+                    ):
                         continue
 
                 viewer_payload = payload

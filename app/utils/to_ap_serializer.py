@@ -118,7 +118,7 @@ def to_ap_note(post, session=None) -> dict:
 
         if post.tag_list:
             tags.extend(
-                {"type": "Hashtag", "href": f"{BASE_URL}/explore?q=#{quote(t.display_name)}", "name": f"#{t.display_name}"}
+                {"type": "Hashtag", "href": f"{BASE_URL}/tags/{quote(t.display_name or t.name)}", "name": f"#{t.display_name}"}
                 for t in post.tag_list
             )
 
@@ -146,7 +146,12 @@ def to_ap_note(post, session=None) -> dict:
     )
     content = re.sub(
         r'href="[^"]*explore\?q=(?:%23|#)([^&"]+)[^"]*"',
-        lambda m: f'href="{BASE_URL}/explore?q=#{m.group(1)}"',
+        lambda m: f'href="{BASE_URL}/tags/{m.group(1)}"',
+        content
+    )
+    content = re.sub(
+        r'href="(/tags/[^"]*)"',
+        lambda m: f'href="{BASE_URL}{m.group(1)}"',
         content
     )
     content = re.sub(

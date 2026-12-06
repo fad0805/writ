@@ -569,7 +569,7 @@ def _status_json(post: Post, db: SASession, viewer: User | None = None,
             display = tag.display_name or tag.name
             status["tags"].append({
                 "name": display,
-                "url": f"{BASE_URL}/explore?q=%23{display}",
+                "url": f"{BASE_URL}/tags/{display}",
             })
 
     if post.poll_data:

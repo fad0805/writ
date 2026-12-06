@@ -160,7 +160,7 @@ def instance_peers():
 def instance_trends(db: SASession = Depends(get_db)):
     tags = db.query(Tag).order_by(Tag.id.desc()).limit(10).all()
     return [
-        {"name": t.display_name or t.name, "url": f"{BASE_URL}/explore?q=%23{t.display_name or t.name}"}
+        {"name": t.display_name or t.name, "url": f"{BASE_URL}/tags/{t.display_name or t.name}"}
         for t in tags
     ]
 

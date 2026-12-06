@@ -4,7 +4,7 @@ import logging
 from sqlalchemy import and_, desc, or_
 from sqlalchemy.orm import Load, Session
 
-from app.models import Post
+from app.models import Post, Tag
 from app.utils.filter import _timeline_filter
 
 logger = logging.getLogger(__name__)
@@ -13,6 +13,17 @@ logger = logging.getLogger(__name__)
 # 상한에 도달하면 target보다 적은 글이 반환될 수 있고, 이 경우 has_more가
 # 실제보다 작게 잡힐 수 있으나(마지막 페이지로 보임) 병목을 방지하는 것이 우선이다.
 MAX_FETCH_ITERATIONS = 20
+
+
+def _followed_tag_condition(followed_tag_ids: set):
+    """팔로우한 태그가 달린 '공개' 글 조건.
+
+    작성자 팔로우 여부와 무관하게 노출하되, 공개 범위 글만 통과시킨다.
+    """
+    return and_(
+        Post.visibility == "public",
+        Post.tag_list.any(Tag.id.in_(followed_tag_ids)),
+    )
 
 
 def query_feed_posts(
@@ -25,7 +36,8 @@ def query_feed_posts(
         base_opts: list[Load],
         fetch_size: int,
         offset: int = 0,
-        cursor=None):
+        cursor=None,
+        followed_tag_ids: set | None = None):
     """피드 포스트를 생성일 역순으로 조회한다.
 
     cursor=(created_at, id)가 주어지면 해당 지점보다 오래된 글을 키셋 방식으로
@@ -46,8 +58,7 @@ def query_feed_posts(
     posts = []
     if tl_type != 'social':
         if visible_user_ids is not None:
-            q = session.query(Post).options(*base_opts).filter(
-                Post.is_deleted == False,
+            owned_posts = and_(
                 Post.visibility.in_(visibility),
                 Post.author_id.in_(visible_user_ids),
                 or_(
@@ -55,6 +66,16 @@ def query_feed_posts(
                     Post.parent.has(Post.author_id.in_(visible_user_ids))
                 ),
             )
+            if tl_type == 'home' and followed_tag_ids:
+                q = session.query(Post).options(*base_opts).filter(
+                    Post.is_deleted == False,
+                    or_(owned_posts, _followed_tag_condition(followed_tag_ids)),
+                )
+            else:
+                q = session.query(Post).options(*base_opts).filter(
+                    Post.is_deleted == False,
+                    owned_posts,
+                )
             visible_posts = _apply_paging(q).all()
         else:
             q = session.query(Post).options(*base_opts).filter(
@@ -76,26 +97,31 @@ def query_feed_posts(
         q = session.query(Post).options(*base_opts).filter(
             Post.is_deleted == False,
         )
+        allowed_ids = (visible_user_ids or set()) | local_public_ids
+        parent_ok = or_(
+            Post.parent == None,
+            Post.parent.has(Post.author_id.in_(allowed_ids))
+        )
         conditions = []
         if visible_user_ids:
-            conditions.append(
-                and_(Post.author_id.in_(visible_user_ids), Post.visibility.in_(visibility))
-            )
+            conditions.append(and_(
+                Post.author_id.in_(visible_user_ids),
+                Post.visibility.in_(visibility),
+                parent_ok,
+            ))
         if local_public_ids:
-            conditions.append(
-                and_(Post.author_id.in_(local_public_ids), Post.visibility == 'public')
-            )
+            conditions.append(and_(
+                Post.author_id.in_(local_public_ids),
+                Post.visibility == 'public',
+                parent_ok,
+            ))
+        if followed_tag_ids:
+            conditions.append(_followed_tag_condition(followed_tag_ids))
         if not conditions:
             return []
 
-        allowed_ids = visible_user_ids | local_public_ids
         try:
-            q = q.filter(or_(*conditions)).filter(
-                or_(
-                    Post.parent == None,
-                    Post.parent.has(Post.author_id.in_(allowed_ids))
-                )
-            )
+            q = q.filter(or_(*conditions))
             posts = _apply_paging(q).all()
         except Exception as e:
             logging.error(f'No post in social feed: {e}')
@@ -114,7 +140,8 @@ def query_feed_posts(
 
 def _fetch_filtered_posts(session, tl_type, user, limit, offset,
                           _visible_user_ids, _local_ids, user_id, visibility,
-                          _base_opts, _following_ids, filter_ctx, cursor=None):
+                          _base_opts, _following_ids, filter_ctx, cursor=None,
+                          _followed_tag_ids=None):
     """2. 필요한 수량(offset + limit + 1)이 채워질 때까지 반복 조회 및 필터링 수행.
 
     offset은 필터링 *이후* 결과 기준이다. 원본 DB row에 offset을 적용하면
@@ -144,7 +171,8 @@ def _fetch_filtered_posts(session, tl_type, user, limit, offset,
         batch = query_feed_posts(
             tl_type,
             _visible_user_ids, _local_ids, user_id, visibility,
-            session, _base_opts, fetch_size, cursor=cur
+            session, _base_opts, fetch_size, cursor=cur,
+            followed_tag_ids=_followed_tag_ids,
         )
         if not batch:
             break
@@ -152,7 +180,10 @@ def _fetch_filtered_posts(session, tl_type, user, limit, offset,
         _last_raw = batch[-1]
         cur = (_last_raw.created_at, _last_raw.id)
         if user:
-            batch = _timeline_filter(batch, session, user, tl_type, _following_ids, filter_ctx=filter_ctx)
+            batch = _timeline_filter(
+                batch, session, user, tl_type, _following_ids,
+                filter_ctx=filter_ctx, followed_tag_ids=_followed_tag_ids,
+            )
         filtered.extend(batch)
         if batch_size < fetch_size:
             break

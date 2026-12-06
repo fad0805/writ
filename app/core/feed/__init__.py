@@ -45,7 +45,7 @@ def _get_feed(user, tl_type, session, limit=10, offset=0, cursor=None):
     user_id = user.id if user else None
 
     # 1. 권한 및 가시성 조건 계산
-    _following_ids, _local_ids, _visible_user_ids, visibility = _build_feed_criteria(user, session, tl_type)
+    _following_ids, _local_ids, _visible_user_ids, visibility, _followed_tag_ids = _build_feed_criteria(user, session, tl_type)
 
     # 2. 피드 포스트 수집 및 필터링
     filter_ctx = _load_user_filters(session, user) if user else None
@@ -53,7 +53,7 @@ def _get_feed(user, tl_type, session, limit=10, offset=0, cursor=None):
         session, tl_type, user, limit, offset,
         _visible_user_ids, _local_ids, user_id, visibility,
         _base_opts, _following_ids, filter_ctx,
-        cursor=cursor,
+        cursor=cursor, _followed_tag_ids=_followed_tag_ids,
     )
 
     has_more = len(posts) > limit

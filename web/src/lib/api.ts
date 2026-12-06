@@ -318,6 +318,22 @@ export interface SearchResults {
   blocked_domain?: string;
 }
 
+export interface TagData {
+  id: number;
+  name: string;
+  name_raw: string;
+  url: string;
+  following: boolean;
+}
+
+export interface TagPageData {
+  tag: TagData;
+  is_following: boolean;
+  posts: PostData[];
+  total: number;
+  has_more: boolean;
+}
+
 export interface NoticeData {
   id: number;
   uuid: string;
@@ -480,6 +496,16 @@ export const api = {
   // Reports
   report: (target_type: string, target_id: number, reason: string, rule_ids?: number[]) =>
     formRequest<{ ok: boolean; report_id: number }>("/api/reports", { target_type, target_id, reason, rule_ids: rule_ids ? JSON.stringify(rule_ids) : "" }),
+
+  // Tags
+  getTag: (tag: string, limit = 20, offset = 0, author?: string) =>
+    request<TagPageData>(`/api/tags/${encodeURIComponent(tag)}?limit=${limit}&offset=${offset}${author ? `&author=${encodeURIComponent(author)}` : ""}`),
+  getFollowedTags: (target_type: string = "post") =>
+    request<{ tags: TagData[] }>(`/api/tags/followed?target_type=${encodeURIComponent(target_type)}`),
+  followTag: (tag: string, target_type: string = "post") =>
+    request<{ ok: boolean; following: boolean; tag: TagData }>(`/api/tags/${encodeURIComponent(tag)}/follow?target_type=${encodeURIComponent(target_type)}`, { method: "POST" }),
+  unfollowTag: (tag: string, target_type: string = "post") =>
+    request<{ ok: boolean; following: boolean; tag: TagData }>(`/api/tags/${encodeURIComponent(tag)}/unfollow?target_type=${encodeURIComponent(target_type)}`, { method: "POST" }),
 
   // Explore
   explore: (limit = 20, offset = 0) => request<{ posts: PostData[]; novels: NovelData[]; has_more: boolean }>(`/api/explore?limit=${limit}&offset=${offset}`),

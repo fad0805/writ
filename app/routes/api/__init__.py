@@ -52,6 +52,7 @@ from app.routes.api._resolve import resolve_router
 from app.routes.api._search import search_router
 from app.routes.api._sessions import sessions_router
 from app.routes.api._settings import settings_router
+from app.routes.api._tags import tags_router
 from app.routes.api._users import users_router
 from app.routes.api.interactions import (
     _json_array_has_user,
@@ -79,6 +80,7 @@ router.include_router(notices_router)
 router.include_router(settings_router)
 router.include_router(migration_router)
 router.include_router(export_router)
+router.include_router(tags_router)
 router.include_router(users_router)
 router.include_router(admin_router)
 

@@ -89,9 +89,19 @@ def _match_keyword_mute(content_lower: str, parsed_kw: list) -> bool:
     return False
 
 
+def _post_has_followed_tag(post, followed_tag_ids) -> bool:
+    if not followed_tag_ids:
+        return False
+    return any(
+        t is not None and t.id in followed_tag_ids
+        for t in (post.tag_list or [])
+    )
+
+
 def should_deliver_post(post, session: Session, user, tl_type: str,
                          following_ids: set | list | None = None,
-                         filter_ctx: dict | None = None) -> bool:
+                         filter_ctx: dict | None = None,
+                         followed_tag_ids: set | None = None) -> bool:
     """Decide whether a single post should be shown to the given user.
 
     Args:
@@ -112,6 +122,10 @@ def should_deliver_post(post, session: Session, user, tl_type: str,
     following_set = set(following_ids) if following_ids else set()
     is_self = post.author_id == user.id
     is_boosted = bool(post.boost_of_id)
+    has_followed_tag = (
+        post.visibility == "public"
+        and _post_has_followed_tag(post, followed_tag_ids)
+    )
 
     # --- Boost visibility check (boost pointer가 가리키는 원글이 followers-only면 팔로워만 통과) ---
     if post.boost_of_id and tl_type in ("home", "social"):
@@ -164,9 +178,10 @@ def should_deliver_post(post, session: Session, user, tl_type: str,
     if tl_type == "home":
         allowed_authors = following_set | {user.id}
 
-        # 작성자가 팔로우 대상이 아니면 드롭
+        # 작성자가 팔로우 대상이 아니면 드롭. 단, 팔로우한 해시태그가 달린
+        # 공개 글은 팔로잉 유저의 글처럼 취급한다.
         # (부스트된 글은 예외 — 단, 팔로워 공개 글은 부스트여도 원작자 팔로우 필수)
-        if post.author_id not in allowed_authors:
+        if post.author_id not in allowed_authors and not has_followed_tag:
             if not is_boosted:
                 return False
             if post.visibility == "followers":
@@ -178,7 +193,9 @@ def should_deliver_post(post, session: Session, user, tl_type: str,
             return False
 
     # --- 3. 답글 필터: home/social 공통, 캐시 데이터 기반으로 N+1 없이 검사 ---
-    if tl_type in ("home", "social") and not is_boosted and (post.in_reply_to_id or post.in_reply_to_ap_id):
+    # 팔로우한 태그가 달린 공개 답글은 부모 작성자를 팔로우하지 않아도 노출한다.
+    if (tl_type in ("home", "social") and not is_boosted and not has_followed_tag
+            and (post.in_reply_to_id or post.in_reply_to_ap_id)):
         # 대원칙 A: DB에 연동된 로컬/원격 부모 ID가 아예 없는 '쌩 원격 답글'은 즉시 드롭
         if not post.in_reply_to_id:
             return False
@@ -199,7 +216,9 @@ def should_deliver_post(post, session: Session, user, tl_type: str,
     return True
 
 
-def _timeline_filter(posts, session: Session, user, tl_type, following_ids, filter_ctx: dict | None = None):
+def _timeline_filter(posts, session: Session, user, tl_type, following_ids,
+                     filter_ctx: dict | None = None,
+                     followed_tag_ids: set | None = None):
     """Filter a batch of posts for timeline display."""
     if not user:
         return posts
@@ -223,4 +242,10 @@ def _timeline_filter(posts, session: Session, user, tl_type, following_ids, filt
             for _bo in session.query(Post).filter(Post.id.in_(boost_ids)).all():
                 filter_ctx["boost_originals"][_bo.id] = _bo
 
-    return [p for p in posts if should_deliver_post(p, session, user, tl_type, following_ids, filter_ctx)]
+    return [
+        p for p in posts
+        if should_deliver_post(
+            p, session, user, tl_type, following_ids, filter_ctx,
+            followed_tag_ids=followed_tag_ids,
+        )
+    ]

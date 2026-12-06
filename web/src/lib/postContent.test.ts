@@ -32,7 +32,7 @@ describe("formatRelative", () => {
 describe("rewriteLinks", () => {
   it("wraps hashtags in anchor links", () => {
     const out = rewriteLinks("hello #writ");
-    expect(out).toContain('<a href="/explore?q=%23writ" class="hashtag-link">#writ</a>');
+    expect(out).toContain('<a href="/tags/writ" class="hashtag-link">#writ</a>');
   });
 
   it("wraps bare URLs with https links", () => {
@@ -44,7 +44,7 @@ describe("rewriteLinks", () => {
   it("does not double-wrap already-anchored links", () => {
     const out = rewriteLinks('check <a href="https://example.com">link</a>');
     expect(out).toContain('<a href="https://example.com">link</a>');
-    expect(out).not.toContain('href="/explore?q=%23');
+    expect(out).not.toContain('href="/tags/');
   });
 
   it("protects plain tags from linkification", () => {

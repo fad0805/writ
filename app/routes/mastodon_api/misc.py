@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session as SASession
 
 from app.config.settings import BASE_URL
 from app.db.database import get_db
-from app.models import Bookmark, Boost, CustomEmoji, Like, Tag, User, UserBlock, UserMute
+from app.models import Bookmark, Boost, CustomEmoji, Like, Tag, TagFollow, User, UserBlock, UserMute
 from app.routes.mastodon_api._common import (
     STAR_REACTION,
     _account_json,
@@ -45,8 +45,23 @@ def custom_emojis(db: SASession = Depends(get_db)):
 # ---------------------------------------------------------------------------
 @router.get("/v1/followed_tags")
 def list_followed_tags(request: Request, db: SASession = Depends(get_db)):
-    _require_bearer(request, db)
-    return []
+    user = _require_bearer(request, db)
+    follows = db.query(TagFollow).filter_by(
+        user_id=user.id, target_type="post"
+    ).order_by(TagFollow.id.desc()).all()
+    tags = []
+    for follow in follows:
+        tag = follow.tag
+        if not tag:
+            continue
+        name = tag.display_name or tag.name
+        tags.append({
+            "name": name,
+            "url": f"{BASE_URL}/tags/{name}",
+            "following": True,
+            "history": [],
+        })
+    return tags
 
 
 # ---------------------------------------------------------------------------
@@ -357,7 +372,7 @@ def list_announcements(request: Request, db: SASession = Depends(get_db)):
 def get_trends(db: SASession = Depends(get_db)):
     tags = db.query(Tag).order_by(Tag.id.desc()).limit(10).all()
     return [
-        {"name": t.display_name or t.name, "url": f"{BASE_URL}/explore?q=%23{t.display_name or t.name}", "history": []}
+        {"name": t.display_name or t.name, "url": f"{BASE_URL}/tags/{t.display_name or t.name}", "history": []}
         for t in tags
     ]
 
@@ -369,7 +384,7 @@ def get_trends(db: SASession = Depends(get_db)):
 def get_trending_tags(db: SASession = Depends(get_db)):
     tags = db.query(Tag).order_by(Tag.id.desc()).limit(10).all()
     return [
-        {"name": t.display_name or t.name, "url": f"{BASE_URL}/explore?q=%23{t.display_name or t.name}", "history": []}
+        {"name": t.display_name or t.name, "url": f"{BASE_URL}/tags/{t.display_name or t.name}", "history": []}
         for t in tags
     ]
 

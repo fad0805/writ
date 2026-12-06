@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session as SASession
 
 from app.config.settings import BASE_URL
 from app.db.database import get_db
-from app.models import Bookmark, Boost, Follow, Like, Post, Tag, User
+from app.models import Bookmark, Boost, Follow, Like, Post, Tag, TagFollow, User
 from app.routes.api.interactions._common import _json_array_has_user
 from app.routes.mastodon_api._common import (
     STAR_REACTION,
@@ -47,21 +47,34 @@ def home_timeline(
         Follow.follower_id == user.id, Follow.accepted == True
     ).all()]
     following_ids.append(user.id)
+    followed_tag_ids = [
+        row[0] for row in db.query(TagFollow.tag_id).filter_by(
+            user_id=user.id, target_type="post"
+        ).all()
+    ]
+
+    conditions = [
+        # 팔로우 대상이 쓴 공개/비공개 글
+        and_(
+            Post.author_id.in_(following_ids),
+            Post.visibility.in_(["public", "home", "followers"]),
+        ),
+        # DM(direct)은 본인이 멘션된 글만 홈 타임라인에 노출 (작성자와 무관)
+        and_(
+            Post.visibility == "mention",
+            _json_array_has_user(Post.mentioned_user_ids, user.id),
+        ),
+    ]
+    if followed_tag_ids:
+        # 팔로우한 해시태그가 달린 공개 글은 작성자 팔로우 여부와 무관하게 노출.
+        conditions.append(and_(
+            Post.visibility == "public",
+            Post.tag_list.any(Tag.id.in_(followed_tag_ids)),
+        ))
 
     q = db.query(Post).filter(
         Post.is_deleted == False,
-        or_(
-            # 팔로우 대상이 쓴 공개/비공개 글
-            and_(
-                Post.author_id.in_(following_ids),
-                Post.visibility.in_(["public", "home", "followers"]),
-            ),
-            # DM(direct)은 본인이 멘션된 글만 홈 타임라인에 노출 (작성자와 무관)
-            and_(
-                Post.visibility == "mention",
-                _json_array_has_user(Post.mentioned_user_ids, user.id),
-            ),
-        ),
+        or_(*conditions),
     )
 
     if max_id:
@@ -74,7 +87,10 @@ def home_timeline(
     posts = q.order_by(Post.id.desc()).limit(limit).all()
 
     filter_ctx = _load_user_filters(db, user)
-    posts = _timeline_filter(posts, db, user, "home", following_ids, filter_ctx)
+    posts = _timeline_filter(
+        posts, db, user, "home", following_ids, filter_ctx,
+        followed_tag_ids=set(followed_tag_ids),
+    )
 
     _liked_ids = {r[0] for r in db.query(Like.post_id).filter(
         Like.user_id == user.id,
@@ -89,6 +105,7 @@ def home_timeline(
     ).all()} if posts else set()
 
     following_set = set(following_ids)
+    followed_tag_id_set = set(followed_tag_ids)
 
     _original_map = _load_posts_by_id(db, [p.boost_of_id for p in posts])
     _parent_map = _load_posts_by_id(db, [p.in_reply_to_id for p in posts])
@@ -111,8 +128,14 @@ def home_timeline(
                     result.append(s)
         else:
             # Reply filtering: drop replies to posts by non-followed, non-self users
-            # (but always keep own posts and DMs the viewer is part of)
-            if p.in_reply_to_id and p.author_id != user.id and p.visibility != "mention":
+            # (but always keep own posts and DMs the viewer is part of, and public
+            # replies carrying a followed hashtag).
+            has_followed_tag = (
+                p.visibility == "public"
+                and any(t.id in followed_tag_id_set for t in (p.tag_list or []))
+            )
+            if (p.in_reply_to_id and p.author_id != user.id
+                    and p.visibility != "mention" and not has_followed_tag):
                 parent = _parent_map.get(p.in_reply_to_id)
                 if parent and parent.author_id not in following_set and parent.author_id != user.id:
                     continue
@@ -290,14 +313,59 @@ def hashtag_timeline(
 # ---------------------------------------------------------------------------
 @router.get("/v1/tags/{tag}")
 def get_tag(tag: str, request: Request, db: SASession = Depends(get_db)):
-    _maybe_bearer(request, db)
+    viewer = _maybe_bearer(request, db)
     tag_obj = db.query(Tag).filter(Tag.name == tag.lower()).first()
     if not tag_obj:
         raise MastodonAPIError(status_code=404, detail="Record not found")
+    following = bool(
+        viewer and db.query(TagFollow.id).filter_by(
+            user_id=viewer.id, tag_id=tag_obj.id, target_type="post"
+        ).first()
+    )
+    return _tag_entity(tag_obj, following)
+
+
+def _tag_entity(tag_obj: Tag, following: bool) -> dict:
     name = tag_obj.display_name or tag_obj.name
     return {
         "name": name,
         "url": f"{BASE_URL}/tags/{name}",
-        "following": False,
+        "following": following,
         "history": [],
     }
+
+
+# ---------------------------------------------------------------------------
+# POST /api/v1/tags/:tag/follow
+# ---------------------------------------------------------------------------
+@router.post("/v1/tags/{tag}/follow")
+def follow_tag(tag: str, request: Request, db: SASession = Depends(get_db)):
+    viewer = _require_bearer(request, db)
+    tag_obj = db.query(Tag).filter(Tag.name == tag.lower()).first()
+    if not tag_obj:
+        raise MastodonAPIError(status_code=404, detail="Record not found")
+    existing = db.query(TagFollow).filter_by(
+        user_id=viewer.id, tag_id=tag_obj.id, target_type="post"
+    ).first()
+    if not existing:
+        db.add(TagFollow(
+            user_id=viewer.id, tag_id=tag_obj.id, target_type="post"
+        ))
+        db.commit()
+    return _tag_entity(tag_obj, True)
+
+
+# ---------------------------------------------------------------------------
+# POST /api/v1/tags/:tag/unfollow
+# ---------------------------------------------------------------------------
+@router.post("/v1/tags/{tag}/unfollow")
+def unfollow_tag(tag: str, request: Request, db: SASession = Depends(get_db)):
+    viewer = _require_bearer(request, db)
+    tag_obj = db.query(Tag).filter(Tag.name == tag.lower()).first()
+    if not tag_obj:
+        raise MastodonAPIError(status_code=404, detail="Record not found")
+    db.query(TagFollow).filter_by(
+        user_id=viewer.id, tag_id=tag_obj.id, target_type="post"
+    ).delete()
+    db.commit()
+    return _tag_entity(tag_obj, False)

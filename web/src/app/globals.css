@@ -221,6 +221,97 @@ a:hover { color: var(--accent-light); text-decoration: none; }
   margin: 9px 0 !important;
 }
 
+.sidebar-tag-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 0 4px;
+}
+.sidebar-tag-link {
+  display: block;
+  padding: 4px 12px;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  font-size: 0.9em;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-tag-link:hover {
+  background: var(--border);
+  color: var(--text-white);
+  text-decoration: none;
+}
+.dark-theme .sidebar-tag-link { color: #ccc; }
+.dark-theme .sidebar-tag-link:hover { color: #fff; background: #3a3a52; }
+.sidebar-tag-all {
+  padding: 2px 12px;
+  font-size: 0.82em;
+  color: var(--accent);
+}
+
+/* ── Tag pages ── */
+.tag-page-layout {
+  min-width: 0;
+}
+.tag-page-header {
+  gap: 12px;
+}
+.tag-page-filter {
+  margin-bottom: 12px;
+  font-size: 0.88em;
+}
+.tag-page-filter a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+.tag-page-count {
+  margin: 0 0 10px;
+  color: var(--text-muted);
+  font-size: 0.86em;
+}
+.tag-page-more {
+  display: block;
+  width: 100%;
+  margin: 16px 0;
+}
+.tag-follow-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tag-follow-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.tag-follow-link {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tag-follow-name {
+  font-weight: 600;
+  color: var(--accent);
+}
+
 .logout-form { margin-top: auto; }
 
 .sidebar-search { margin-bottom: 15px; position: relative; }
@@ -4107,6 +4198,7 @@ input[type="checkbox"] {
   .post-actions-dropdown { right: 0; left: auto; }
   .explore-page-layout { padding: 0 12px; }
   .feed { padding: 0 12px; }
+  .tag-page-layout { padding: 0 12px; }
   .notif-header-row { padding: 0 12px; }
 }
 

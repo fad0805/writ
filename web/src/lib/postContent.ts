@@ -20,7 +20,7 @@ export function rewriteLinks(text: string): string {
   text = text.replace(
     /(^|>|\s)#([\p{L}\p{N}_]+)/gu,
     (_m, before, tag) => {
-      return `${before}<a href="/explore?q=%23${encodeURIComponent(tag)}" class="hashtag-link">#${tag}</a>`;
+      return `${before}<a href="/tags/${encodeURIComponent(tag)}" class="hashtag-link">#${tag}</a>`;
     }
   );
 
