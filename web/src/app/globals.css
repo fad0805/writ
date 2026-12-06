@@ -6363,8 +6363,8 @@ input[type="checkbox"] {
 
 .sidebar.collapsed .sidebar-logo-icon,
 .sidebar.collapsed .sidebar-logo-img {
-  width: 20px;
-  height: 20px;
+  width: 30px;
+  height: 30px;
 }
 
 .sidebar.collapsed .sidebar-collapse-btn {
