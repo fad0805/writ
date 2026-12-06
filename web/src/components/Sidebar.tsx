@@ -33,6 +33,7 @@ export default function Sidebar({ deckCollapsed = false, onToggleDeckCollapse }:
   const [isDark, setIsDark] = useState(() => storageGet("theme") === "dark");
   const [mounted, setMounted] = useState(false);
   const [unreadNotifs, setUnreadNotifs] = useState(0);
+  const [deckNotifVisible, setDeckNotifVisible] = useState(false);
   const originalFaviconRef = useRef<string>("");
   const [sidebarQ, setSidebarQ] = useState("");
   const [sidebarServerName, setSidebarServerName] = useState("WRIT");
@@ -82,6 +83,14 @@ export default function Sidebar({ deckCollapsed = false, onToggleDeckCollapse }:
     return () => { window.removeEventListener("notificationsread", handler); window.removeEventListener("profilechange", profileHandler); window.removeEventListener("notifchange", update); window.removeEventListener("serverchange", serverHandler); };
   }, [user, refresh]);
   useEffect(() => {
+    const handler = (event: Event) => {
+      setDeckNotifVisible(Boolean((event as CustomEvent).detail));
+    };
+    const id = setTimeout(() => setDeckNotifVisible(Boolean((window as unknown as { __deckNotifVisible?: boolean }).__deckNotifVisible)), 0);
+    window.addEventListener("decknotifvisible", handler);
+    return () => { clearTimeout(id); window.removeEventListener("decknotifvisible", handler); };
+  }, []);
+  useEffect(() => {
     if (!user) return;
     const unsubscribe = subscribeAnnouncementStatus((status) => {
       setHasAnnouncement(status.has_active);
@@ -91,6 +100,7 @@ export default function Sidebar({ deckCollapsed = false, onToggleDeckCollapse }:
     window.addEventListener("announcementchange", handler);
     return () => { unsubscribe(); window.removeEventListener("announcementchange", handler); };
   }, [user]);
+  const showUnreadNotifs = unreadNotifs > 0 && !deckNotifVisible;
   useEffect(() => {
     const link = document.querySelector<HTMLLinkElement>("link[rel~=icon]");
     if (!link) return;
@@ -105,7 +115,7 @@ export default function Sidebar({ deckCollapsed = false, onToggleDeckCollapse }:
     img.src = originalFaviconRef.current;
     img.onload = () => {
       ctx.drawImage(img, 0, 0, 32, 32);
-      if (unreadNotifs > 0) {
+      if (showUnreadNotifs) {
         ctx.beginPath();
         ctx.arc(28, 4, 5, 0, 2 * Math.PI);
         ctx.fillStyle = "#689f38";
@@ -113,7 +123,7 @@ export default function Sidebar({ deckCollapsed = false, onToggleDeckCollapse }:
       }
       link.href = canvas.toDataURL();
     };
-  }, [unreadNotifs]);
+  }, [showUnreadNotifs]);
   useEffect(() => {
     const id = setTimeout(() => setIsDark(document.body.classList.contains("dark-theme")), 0);
     const handler = () => setIsDark(document.body.classList.contains("dark-theme"));
@@ -316,7 +326,7 @@ export default function Sidebar({ deckCollapsed = false, onToggleDeckCollapse }:
         )}
         <NavItem href="/notifications" active={isActive("/notifications")}>
           <Icon name="bell_solid" /> 알림
-          {unreadNotifs > 0 && <span className="notif-dot" />}
+          {showUnreadNotifs && <span className="notif-dot" />}
         </NavItem>
         <li className="nav-divider" />
         <NavItem href="/explore" active={isActive("/explore")}>

@@ -109,6 +109,15 @@ export default function NotificationsColumn({
     setNotifs((prev) => prev.filter((n) => n.id !== id));
   }, []);
 
+  useEffect(() => {
+    (window as unknown as { __deckNotifVisible?: boolean }).__deckNotifVisible = true;
+    window.dispatchEvent(new CustomEvent("decknotifvisible", { detail: true }));
+    return () => {
+      (window as unknown as { __deckNotifVisible?: boolean }).__deckNotifVisible = false;
+      window.dispatchEvent(new CustomEvent("decknotifvisible", { detail: false }));
+    };
+  }, []);
+
   useEffect(() => onNotificationStream(() => { void sync(); }), [sync]);
 
   return (

@@ -14,6 +14,7 @@ export default function MobileNav() {
   const pathname = usePathname();
   const router = useRouter();
   const [unreadNotifs, setUnreadNotifs] = useState(0);
+  const [deckNotifVisible, setDeckNotifVisible] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [isDark, setIsDark] = useState(false);
   const [hasAnnouncement, setHasAnnouncement] = useState(false);
@@ -38,6 +39,15 @@ export default function MobileNav() {
       window.removeEventListener("notifchange", update);
     };
   }, [user]);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      setDeckNotifVisible(Boolean((event as CustomEvent).detail));
+    };
+    const id = setTimeout(() => setDeckNotifVisible(Boolean((window as unknown as { __deckNotifVisible?: boolean }).__deckNotifVisible)), 0);
+    window.addEventListener("decknotifvisible", handler);
+    return () => { clearTimeout(id); window.removeEventListener("decknotifvisible", handler); };
+  }, []);
 
   useEffect(() => {
     const id = setTimeout(() => setIsDark(document.body.classList.contains("dark-theme")), 0);
@@ -72,6 +82,8 @@ export default function MobileNav() {
   }, [pathname]);
 
   if (loading) return null;
+
+  const showUnreadNotifs = unreadNotifs > 0 && !deckNotifVisible;
 
   const isActive = (href: string) => {
     if (!pathname) return false;
@@ -123,7 +135,7 @@ export default function MobileNav() {
         <Link href="/notifications" className={`mobile-nav-item${isActive("/notifications") ? " active" : ""}`}>
           <span className="mobile-nav-icon-wrap">
             <Icon name={isActive("/notifications") ? "bell_solid" : "bell"} size={20} />
-            {unreadNotifs > 0 && <span className="mobile-notif-dot" />}
+            {showUnreadNotifs && <span className="mobile-notif-dot" />}
           </span>
           <span>알림</span>
         </Link>
