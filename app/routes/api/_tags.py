@@ -24,7 +24,7 @@ def _normalize_tag_name(tag: str) -> str:
 def _tag_json(tag: Tag, following: bool = False) -> dict:
     display = tag.display_name or tag.name
     return {
-        "id": tag.id,
+        "id": tag.id or 0,
         "name": display,
         "name_raw": tag.name,
         "url": f"/tags/{display}",
@@ -32,11 +32,34 @@ def _tag_json(tag: Tag, following: bool = False) -> dict:
     }
 
 
-def _get_tag(s: Session, tag: str) -> Tag:
+def _find_tag(s: Session, tag: str) -> Tag | None:
     name = _normalize_tag_name(tag)
     if not name:
         raise HTTPException(status_code=404, detail="Tag not found")
-    tag_obj = s.query(Tag).filter_by(name=name).first()
+    return s.query(Tag).filter_by(name=name).first()
+
+
+def _stub_tag(tag: str) -> Tag:
+    """아직 글이 없는 해시태그를 DB에 만들지 않고 표현하기 위한 임시 객체."""
+    name = _normalize_tag_name(tag)
+    if not name:
+        raise HTTPException(status_code=404, detail="Tag not found")
+    display = (tag or "").strip().lstrip("#") or name
+    return Tag(name=name, display_name=display)
+
+
+def _get_or_create_tag(s: Session, tag: str) -> Tag:
+    tag_obj = _find_tag(s, tag)
+    if tag_obj:
+        return tag_obj
+    tag_obj = _stub_tag(tag)
+    s.add(tag_obj)
+    s.flush()
+    return tag_obj
+
+
+def _get_tag(s: Session, tag: str) -> Tag:
+    tag_obj = _find_tag(s, tag)
     if not tag_obj:
         raise HTTPException(status_code=404, detail="Tag not found")
     return tag_obj
@@ -140,7 +163,17 @@ def api_get_tag(
         # 시리즈 태그 팔로우는 후속 작업에서 이 엔드포인트를 확장한다.
         raise HTTPException(status_code=400, detail="Unsupported target type")
     with get_session() as s:
-        tag_obj = _get_tag(s, tag)
+        tag_obj = _find_tag(s, tag)
+        if not tag_obj:
+            # 아직 게시글이 없는 태그도 페이지에서 팔로우할 수 있도록
+            # 404 대신 빈 결과와 임시 태그 정보를 반환한다.
+            return {
+                "tag": _tag_json(_stub_tag(tag)),
+                "is_following": False,
+                "posts": [],
+                "total": 0,
+                "has_more": False,
+            }
         is_following = bool(
             user and s.query(TagFollow.id).filter_by(
                 user_id=user.id, tag_id=tag_obj.id, target_type="post"
@@ -191,7 +224,7 @@ def api_follow_tag(
     if target_type not in TARGET_TYPES:
         raise HTTPException(status_code=400, detail="Invalid target type")
     with get_session() as s:
-        tag_obj = _get_tag(s, tag)
+        tag_obj = _get_or_create_tag(s, tag)
         existing = s.query(TagFollow).filter_by(
             user_id=user.id, tag_id=tag_obj.id, target_type=target_type,
         ).first()

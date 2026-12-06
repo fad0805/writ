@@ -343,7 +343,9 @@ def follow_tag(tag: str, request: Request, db: SASession = Depends(get_db)):
     viewer = _require_bearer(request, db)
     tag_obj = db.query(Tag).filter(Tag.name == tag.lower()).first()
     if not tag_obj:
-        raise MastodonAPIError(status_code=404, detail="Record not found")
+        tag_obj = Tag(name=tag.lower(), display_name=tag.lstrip("#") or tag.lower())
+        db.add(tag_obj)
+        db.flush()
     existing = db.query(TagFollow).filter_by(
         user_id=viewer.id, tag_id=tag_obj.id, target_type="post"
     ).first()

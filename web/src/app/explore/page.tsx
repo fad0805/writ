@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, useRef, useCallback } from "react";
-import { api, PostData, NovelData, User } from "@/lib/api";
+import { api, PostData, NovelData, User, TagData } from "@/lib/api";
 import PostCard from "@/components/PostCard";
 import Icon from "@/components/Icon";
 import Link from "next/link";
@@ -34,6 +34,8 @@ function ExploreContent() {
   const [emojiMap, setEmojiMap] = useState<CustomEmoji[]>([]);
   const [searchAuthor, setSearchAuthor] = useState("");
   const [postDisplayCount, setPostDisplayCount] = useState(10);
+  const [searchTag, setSearchTag] = useState<TagData | null>(null);
+  const [tagBusy, setTagBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const searchSentinelRef = useRef<HTMLDivElement>(null);
@@ -41,7 +43,7 @@ function ExploreContent() {
   const searchParams = useSearchParams();
 
   const loadExplore = useCallback(() => {
-    setLoading(true); setSearched(false); setFetchedUrl(null); exploreOffsetRef.current = 0;
+    setLoading(true); setSearched(false); setFetchedUrl(null); setSearchTag(null); exploreOffsetRef.current = 0;
     api.explore(20, 0).then((d) => { setPosts(d.posts); setNovels(d.novels); setHasMore(d.has_more); setUsers([]); setLoading(false); }).catch(() => setLoading(false));
   }, []);
 
@@ -97,19 +99,45 @@ function ExploreContent() {
         }
       } catch {}
     }
-    setLoading(true); setSearched(true); setFetchedUrl(null); setBlockedDomain(null); setPostDisplayCount(10);
+    setLoading(true); setSearched(true); setFetchedUrl(null); setBlockedDomain(null); setPostDisplayCount(10); setSearchTag(null);
+    const hashMatch = q.trim().match(/^#(\S+)$/);
     try {
       const res = await api.search(q.trim(), author);
       setPosts(res.posts);
       setNovels(res.novels);
       setUsers(res.users);
       if (res.blocked_domain) setBlockedDomain(res.blocked_domain);
-    } catch { setPosts([]); setNovels([]); setUsers([]); }
+      if (hashMatch) {
+        try {
+          const tagRes = await api.getTag(hashMatch[1], 1, 0);
+          setSearchTag(tagRes.tag);
+        } catch {
+          setSearchTag(null);
+        }
+      } else {
+        setSearchTag(null);
+      }
+    } catch {
+      setPosts([]); setNovels([]); setUsers([]); setSearchTag(null);
+    }
     setLoading(false);
   }, [loadExplore]);
 
+  const toggleSearchTag = useCallback(async () => {
+    if (!user || !searchTag || tagBusy) return;
+    setTagBusy(true);
+    try {
+      const res = searchTag.following
+        ? await api.unfollowTag(searchTag.name_raw)
+        : await api.followTag(searchTag.name_raw);
+      setSearchTag(res.tag);
+      window.dispatchEvent(new Event("tagfollowchange"));
+    } catch {}
+    setTagBusy(false);
+  }, [user, searchTag, tagBusy]);
+
   const handleUrlFetch = useCallback(async (url: string) => {
-    setLoading(true); setSearched(true); setFetchedUrl(null);
+    setLoading(true); setSearched(true); setFetchedUrl(null); setSearchTag(null);
     // /@username profile URL (no long ID after) → fetch-actor
     const isProfileUrl = /\/@[\w]+\/?$/.test(url.replace(/\/$/, ""));
     const apiPath = isProfileUrl ? "/api/fetch-actor" : "/api/fetch-post";
@@ -235,10 +263,28 @@ function ExploreContent() {
           <Icon name="ban" /> <strong>{blockedDomain}</strong> 서버는 연합이 차단되어 있습니다.
         </div>
       )}
+      {searched && searchTag && (
+        <div className="tag-search-card">
+          <Link href={`/tags/${encodeURIComponent(searchTag.name_raw)}`} className="tag-search-link">
+            <Icon name="tag" />
+            <span className="tag-search-name">#{searchTag.name}</span>
+          </Link>
+          {user && (
+            <button
+              className={`btn btn-small ${searchTag.following ? "btn-outline" : "btn-primary"}`}
+              onClick={toggleSearchTag}
+              disabled={tagBusy}
+            >
+              <Icon name={searchTag.following ? "check" : "plus"} />
+              {searchTag.following ? "팔로잉" : "팔로우"}
+            </button>
+          )}
+        </div>
+      )}
       {loading && !searched ? (
         <div className="empty-state">로딩 중...</div>
       ) : posts.length === 0 && novels.length === 0 && users.length === 0 ? (
-        <div className="empty-state">검색 결과가 없습니다.</div>
+        <div className="empty-state">{searchTag ? "이 태그가 달린 게시글이 없습니다." : "검색 결과가 없습니다."}</div>
       ) : (
         <>
           {!loading && !searched && posts.length > 0 && (

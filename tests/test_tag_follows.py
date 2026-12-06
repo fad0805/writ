@@ -84,10 +84,35 @@ def test_follow_and_unfollow_tag(client, auth_cookie):
     assert r.json()["tags"] == []
 
 
-def test_follow_tag_rejects_unknown_tag(client, auth_cookie):
+def test_follow_nonexistent_tag_creates_it(client, auth_cookie):
     _alice, cookie = auth_cookie("alice")
-    r = _follow_tag(client, cookie, "doesnotexist")
-    assert r.status_code == 404
+    r = _follow_tag(client, cookie, "brandnew")
+    assert r.status_code == 200
+    assert r.json()["following"] is True
+    assert r.json()["tag"]["name_raw"] == "brandnew"
+
+    r = client.get("/api/tags/brandnew", cookies=cookie)
+    assert r.status_code == 200
+    data = r.json()
+    assert data["total"] == 0
+    assert data["posts"] == []
+    assert data["is_following"] is True
+
+    r = client.get("/api/tags/followed", cookies=cookie)
+    assert "brandnew" in [t["name_raw"] for t in r.json()["tags"]]
+
+    with get_session() as s:
+        assert s.query(Tag).filter_by(name="brandnew").first() is not None
+
+
+def test_unknown_tag_page_is_followable(client, auth_cookie):
+    _alice, cookie = auth_cookie("alice")
+    r = client.get("/api/tags/nevertagged", cookies=cookie)
+    assert r.status_code == 200
+    data = r.json()
+    assert data["tag"]["name_raw"] == "nevertagged"
+    assert data["tag"]["following"] is False
+    assert data["total"] == 0
 
 
 def test_tag_page_lists_only_public_posts(client, auth_cookie):
