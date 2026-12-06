@@ -1,5 +1,5 @@
 "use client";
-import { ReactNode, useState } from "react";
+import { ReactNode, useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import type { DeckFrameBase } from "./config";
 
@@ -13,11 +13,19 @@ export default function DeckColumnFrame({
   children: ReactNode;
 }) {
   const [dragOver, setDragOver] = useState(false);
+  const columnRef = useRef<HTMLElement>(null);
   const isDragging = frame.draggingKind === frame.kind;
   const dragActive = frame.draggingKind !== null;
 
+  const scrollToTop = () => {
+    columnRef.current
+      ?.querySelector<HTMLElement>(".deck-column-posts")
+      ?.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   return (
     <section
+      ref={columnRef}
       className={`deck-column${isDragging ? " is-dragging" : ""}${dragOver ? " is-drag-over" : ""}`}
       aria-label={`${frame.label} 칼럼`}
       data-column-kind={frame.kind}
@@ -41,7 +49,13 @@ export default function DeckColumnFrame({
         frame.onDropColumn();
       }}
     >
-      <header className="deck-column-header">
+      <header
+        className="deck-column-header"
+        onClick={(event) => {
+          if (event.target instanceof Element && event.target.closest("button, a, [draggable='true']")) return;
+          scrollToTop();
+        }}
+      >
         <div className="deck-column-title">
           <span
             className="deck-drag-handle"
