@@ -66,7 +66,7 @@ def _validate_media_url(url: str) -> bool:
 @post_create_router.post("/posts")
 async def api_create_post(
     request: Request,
-    content: str = Form(...),
+    content: str = Form(""),
     summary: str = Form(""),
     visibility: str = Form("public"),
     parent_id: int = Form(None),

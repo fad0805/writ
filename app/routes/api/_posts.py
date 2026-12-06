@@ -351,7 +351,7 @@ def api_get_post_edits(request: Request, post_id: int):
 
 
 @posts_router.post("/posts/{post_id}/edit")
-def api_edit_post(request: Request, post_id: int, content: str = Form(...), summary: str = Form("")):
+def api_edit_post(request: Request, post_id: int, content: str = Form(""), summary: str = Form("")):
     user = require_active_auth(request)
     with get_session() as s:
         post = s.query(Post).filter_by(id=post_id).first()

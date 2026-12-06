@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Build stage: 컴파일이 필요한 패키지는 여기서 빌드한다(gcc 등 빌드 도구체인).
-FROM python:3.12-slim AS builder
+FROM python:3.15.2-slim AS builder
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -14,20 +14,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN python -m pip install --prefix=/install -r requirements.txt
+RUN python -m pip install --upgrade "pip==26.3" && \
+    python -m pip install --prefix=/install -r requirements.txt
 
 # Runtime stage: 빌드 산출물만 복사, gcc/빌드 의존성은 런타임 이미지에 남기지 않는다.
-FROM python:3.12-slim
+FROM python:3.15.2-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PATH="/install/bin:/usr/local/bin:/usr/local/sbin:$PATH" \
-    PYTHONPATH="/install/lib/python3.12/site-packages:/app"
+    PYTHONPATH="/install/lib/python3.15/site-packages:/app"
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN python -m pip install --upgrade "pip==26.3" && \
+    apt-get update && apt-get install -y --no-install-recommends \
     libpq5 && \
     rm -rf /var/lib/apt/lists/*
 

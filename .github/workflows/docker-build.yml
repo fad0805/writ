@@ -19,7 +19,10 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.15"
+
+      - name: Upgrade pip
+        run: python -m pip install --upgrade pip==26.3
 
       - name: Cache pip
         uses: actions/cache@v4
@@ -51,9 +54,12 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "26"
           cache: npm
           cache-dependency-path: web/package-lock.json
+
+      - name: Upgrade npm
+        run: npm install -g npm@12.2.3
 
       - name: Install dependencies
         run: npm ci

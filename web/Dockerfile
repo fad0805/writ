@@ -1,5 +1,5 @@
-# 2026-10-21 Node.js 보안 릴리스 대응: 22.23.4 미만은 Brotli RCE(CVE-2026-111497) 등에 취약하다.
-FROM node:22.23.4-alpine AS builder
+# Node.js 26 LTS + 최신 npm으로 빌드/실행한다.
+FROM node:26.14.0-alpine AS builder
 
 ARG API_HOST=http://api:8000
 ENV API_HOST=${API_HOST}
@@ -10,9 +10,11 @@ ENV BASE_URL=${BASE_URL}
 
 WORKDIR /app
 
+RUN npm install -g "npm@12.2.3"
+
 # package-lock.json을 존중하는 npm ci로 결정적 빌드를 보장한다.
 # npm 캐시는 같은 레이어에서 지워 빌드 디스크 사용량을 줄인다.
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 RUN npm ci --no-audit --no-fund --cache /tmp/npm-cache && rm -rf /tmp/npm-cache
 
 COPY . .
@@ -20,11 +22,13 @@ COPY . .
 # (별도 deps-prod 스테이지에서 npm ci를 한 번 더 실행하지 않아 피크 디스크 사용량이 절반으로 줄어든다.)
 RUN npm run build && npm prune --omit=dev
 
-FROM node:22.23.4-alpine AS runner
+FROM node:26.14.0-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
 ENV API_HOST=http://api:8000
+
+RUN npm install -g "npm@12.2.3"
 
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/public ./public
