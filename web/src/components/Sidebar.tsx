@@ -26,7 +26,7 @@ function NavItem({ href, active, children }: { href: string; active: boolean; ch
   );
 }
 
-export default function Sidebar() {
+export default function Sidebar({ deckCollapsed = false, onToggleDeckCollapse }: { deckCollapsed?: boolean; onToggleDeckCollapse?: () => void }) {
   const { user, loading, refresh } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
@@ -144,7 +144,7 @@ export default function Sidebar() {
 
   if (!mounted || loading) {
     return (
-      <aside className="sidebar">
+      <aside className={`sidebar${deckCollapsed ? " collapsed" : ""}`}>
         <div className="sidebar-header">
           <Link href="/" className="sidebar-home-link"><h2>{sidebarLogo ? <img src={sidebarLogo} alt="" className="sidebar-logo-img" /> : <span className="sidebar-logo-icon" />} <span>{sidebarServerName}</span></h2></Link>
         </div>
@@ -154,7 +154,7 @@ export default function Sidebar() {
 
   if (!user) {
     return (
-      <aside className="sidebar">
+      <aside className={`sidebar${deckCollapsed ? " collapsed" : ""}`}>
         <div className="sidebar-header">
           <Link href="/" className="sidebar-home-link"><h2>{sidebarLogo ? <img src={sidebarLogo} alt="" className="sidebar-logo-img" /> : <span className="sidebar-logo-icon" />} <span>{sidebarServerName}</span></h2></Link>
         </div>
@@ -187,7 +187,7 @@ export default function Sidebar() {
 
   if (isDeactivated) {
     return (
-      <aside className="sidebar">
+      <aside className={`sidebar${deckCollapsed ? " collapsed" : ""}`}>
         <div className="sidebar-header">
           <Link href="/users/settings/deactivated" className="sidebar-home-link"><h2>{sidebarLogo ? <img src={sidebarLogo} alt="" className="sidebar-logo-img" /> : <span className="sidebar-logo-icon" />} <span>{sidebarServerName}</span></h2></Link>
         </div>
@@ -213,18 +213,29 @@ export default function Sidebar() {
           <Icon name={isDark ? "star" : "moon"} /> {isDark ? "라이트모드" : "다크모드"}
         </button>
         <button className="sidebar-btn sidebar-btn-logout" onClick={handleLogout}>
-          로그아웃
+          <Icon name="logout" /> 로그아웃
         </button>
       </aside>
     );
   }
 
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar${deckCollapsed ? " collapsed" : ""}`}>
       <div className="sidebar-header">
         <Link href="/" className="sidebar-home-link">
           <h2 style={{ "--title-size": `${Math.max(0.75, 1.4 - sidebarServerName.length * 0.035)}em` } as React.CSSProperties}>{sidebarLogo ? <img src={sidebarLogo} alt="" className="sidebar-logo-img" /> : <span className="sidebar-logo-icon" />} <span>{sidebarServerName}</span></h2>
         </Link>
+        {onToggleDeckCollapse && (
+          <button
+            type="button"
+            className="sidebar-collapse-btn"
+            onClick={onToggleDeckCollapse}
+            title={deckCollapsed ? "사이드바 펼치기" : "사이드바 접기"}
+            aria-label={deckCollapsed ? "사이드바 펼치기" : "사이드바 접기"}
+          >
+            <Icon name={deckCollapsed ? "chevron_right" : "chevron_left"} size={16} />
+          </button>
+        )}
       </div>
       {user && <form className="sidebar-search" onSubmit={async (e) => {
         e.preventDefault();
@@ -331,7 +342,7 @@ export default function Sidebar() {
         <Icon name={isDark ? "star" : "moon"} /> {isDark ? "라이트모드" : "다크모드"}
       </button>
       <button className="sidebar-btn sidebar-btn-logout" onClick={handleLogout}>
-        로그아웃
+        <Icon name="logout" /> 로그아웃
       </button>
       <AccountSwitcher open={showAccountSwitcher} onClose={() => setShowAccountSwitcher(false)} />
     </aside>
