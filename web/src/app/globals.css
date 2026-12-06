@@ -6400,7 +6400,7 @@ input[type="checkbox"] {
 .deck-column-posts {
   flex: 1;
   min-height: 0;
-  padding: 0 8px 8px;
+  padding: 8px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior-x: auto;
