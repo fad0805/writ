@@ -4184,8 +4184,15 @@ input[type="checkbox"] {
   .timeline-tabs { border-radius: 0; gap: 6px; margin-left: 12px; margin-right: 12px; position: sticky; top: 0; z-index: 100; background: var(--bg-primary); padding-top: 4px; padding-bottom: 4px; }
   .profile-header-banner { border-radius: 0; }
   .profile-header { border-radius: 0; }
-  .profile-info { margin-right: 0; margin-left: 0; padding-right: 16px; }
+  .profile-info { margin-left: 12px; margin-right: 12px; padding-right: 0; }
   .profile-info-relative { overflow: hidden; }
+  .main-content.main-content-padded { padding-left: 12px; padding-right: 12px; }
+  .admin-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
   .notif-card { border-radius: 0; }
   .reply-form { border-radius: 0; }
   .notif-tabs { border-radius: 0; margin-left: 12px; margin-right: 12px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -4541,6 +4548,12 @@ input[type="checkbox"] {
   display: flex;
   gap: 8px;
   margin-bottom: 24px;
+  scrollbar-width: none;
+}
+.admin-tabs::-webkit-scrollbar { display: none; }
+.admin-tabs .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 /* ── Utility additions ── */

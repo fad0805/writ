@@ -1,5 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import NotifSound from "@/components/NotifSound";
 import AnnouncementToast from "@/components/AnnouncementToast";
@@ -14,10 +15,13 @@ const MobileNav = dynamic(() => import("@/components/MobileNav"), { loading: () 
 const KeyboardShortcuts = dynamic(() => import("@/components/KeyboardShortcuts"), { loading: () => null });
 
 export default function ClientProviders({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const padded =
+    pathname?.startsWith("/admin") || pathname?.startsWith("/users/settings");
   return (
     <div className="layout" id="app-layout">
       <Sidebar />
-      <main className="main-content">{children}</main>
+      <main className={`main-content${padded ? " main-content-padded" : ""}`}>{children}</main>
       <RightSidebar />
       <MobileNav />
       <KeyboardShortcuts />
