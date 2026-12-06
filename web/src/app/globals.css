@@ -6394,7 +6394,11 @@ input[type="checkbox"] {
 .sidebar.collapsed .nav-links li a {
   justify-content: center;
   gap: 0;
-  padding: 8px;
+  width: 40px;
+  height: 40px;
+  margin: 0 auto;
+  padding: 0;
+  border-radius: 8px;
   font-size: 0;
 }
 
@@ -6410,7 +6414,11 @@ input[type="checkbox"] {
 .sidebar.collapsed .theme-toggle,
 .sidebar.collapsed .sidebar-btn {
   gap: 0;
-  padding: 8px;
+  width: 40px;
+  height: 40px;
+  margin: 8px auto 0;
+  padding: 0;
+  border-radius: 8px;
   font-size: 0;
 }
 
