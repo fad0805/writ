@@ -179,9 +179,9 @@ export default function AdminUsersPage() {
                         <Link href={`/admin/users/${u.id}`} style={{ textDecoration: "none" }}>
                           <div className="admin-user-name">
                             <span dangerouslySetInnerHTML={{ __html: sanitizeName(renderCustomEmojis(u.display_name || u.username, emojiMap, 14)) }} />
-                            {u.role === "owner" && <Icon name="books_solid" className="icon-badge-sm" style={{ marginLeft: 3, color: "var(--accent)" }} title="오너" />}
-                            {u.role === "admin" && <Icon name="shield_filled" className="icon-badge-sm icon-admin" style={{ marginLeft: 3 }} title="관리자" />}
-                            {u.role === "moderator" && <Icon name="shield_filled" className="icon-badge-sm icon-mod" style={{ marginLeft: 3 }} title="조율자" />}
+                            {u.role === "owner" && <Icon name="role_badge" className="icon-badge-sm" style={{ marginLeft: 3, color: "var(--accent)" }} title="오너" />}
+                            {u.role === "admin" && <Icon name="role_badge" className="icon-badge-sm icon-admin" style={{ marginLeft: 3 }} title="관리자" />}
+                            {u.role === "moderator" && <Icon name="role_badge" className="icon-badge-sm icon-mod" style={{ marginLeft: 3 }} title="조율자" />}
                           </div>
                         </Link>
                         <div className="admin-user-handle">@{u.username}</div>

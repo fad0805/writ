@@ -80,7 +80,7 @@ export default function NovelsPage() {
   return (
     <>
       <div className="page-header">
-        <h2><Icon name="books" /> 모든 시리즈</h2>
+        <h2><Icon name="shelf" /> 모든 시리즈</h2>
       </div>
       {user && (
         <div className="series-filter-tabs">

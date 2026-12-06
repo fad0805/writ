@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState, useEffect, useCallback } from "react";
+import { FaPause, FaPlay } from "react-icons/fa6";
 
 export default function AudioPlayer({ src, className }: { src: string; className?: string }) {
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -46,9 +47,9 @@ export default function AudioPlayer({ src, className }: { src: string; className
       <audio ref={audioRef} src={src} preload="metadata" />
       <button className="ap-play" onClick={toggle} type="button" aria-label={playing ? "Pause" : "Play"}>
         {playing ? (
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+          <FaPause size={20} />
         ) : (
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5.14v14.72a1 1 0 0 0 1.5.86l11.5-7.36a1 1 0 0 0 0-1.72L9.5 4.28A1 1 0 0 0 8 5.14z"/></svg>
+          <FaPlay size={20} />
         )}
       </button>
       <span className="ap-time">{fmt(current)}</span>

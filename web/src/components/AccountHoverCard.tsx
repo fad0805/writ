@@ -211,7 +211,7 @@ function AccountHoverCardContent({ state, emojis, canFollow, onUpdate }: {
 
   const profile: User = data.profile;
   const displayName = profile.display_name || profile.username;
-  const roleIcon = profile.role === "owner" ? "books_solid" : profile.role === "admin" ? "shield_filled" : profile.role === "moderator" ? "shield_filled" : null;
+  const roleIcon = profile.role === "owner" || profile.role === "admin" || profile.role === "moderator" ? "role_badge" : null;
   const roleColor = profile.role === "owner" ? "var(--accent)" : profile.role === "admin" ? "#27ae60" : "#cc8800";
   const roleTitle = profile.role === "owner" ? "오너" : profile.role === "admin" ? "관리자" : "조율자";
 
