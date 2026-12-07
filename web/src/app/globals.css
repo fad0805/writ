@@ -6568,8 +6568,7 @@ input[type="checkbox"] {
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  background: color-mix(in srgb, var(--accent) 40%, transparent);
-  background: oklch(from var(--accent) calc(l * 1.2) c h / 0.4);
+  background: var(--border);
   border-bottom: 1px solid var(--border-light);
   cursor: pointer;
 }
