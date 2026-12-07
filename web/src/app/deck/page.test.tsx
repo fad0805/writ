@@ -223,6 +223,7 @@ vi.mock("@/components/deck/NotificationsColumn", async () => {
 describe("DeckPage keyboard shortcuts", () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn();
+    HTMLElement.prototype.scrollTo = vi.fn();
   });
 
   it("selects columns and their top posts with number keys", async () => {
@@ -257,11 +258,13 @@ describe("DeckPage keyboard shortcuts", () => {
       expect(screen.getByText("201")).toHaveClass("selected"),
     );
 
-    const scrollIntoView = vi.mocked(Element.prototype.scrollIntoView);
-    scrollIntoView.mockClear();
+    const scrollTo = vi.mocked(HTMLElement.prototype.scrollTo);
+    scrollTo.mockClear();
     fireEvent.keyDown(window, { key: "." });
 
-    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" }),
+    );
     expect(screen.getByText("201")).toHaveClass("selected");
   });
 

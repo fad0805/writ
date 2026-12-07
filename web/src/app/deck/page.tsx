@@ -247,7 +247,7 @@ export default function DeckPage() {
         const first = scroller.querySelector<HTMLElement>(".post-card");
         const id = first ? Number(first.dataset.postId) : NaN;
         setSelectedPostId(Number.isFinite(id) ? id : null);
-        first?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        scroller.scrollTo({ top: 0, behavior: "smooth" });
       }
     };
     window.addEventListener("keydown", handler);
