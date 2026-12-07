@@ -6626,15 +6626,6 @@ input[type="checkbox"] {
   box-shadow: 0 0 0 1px var(--accent);
 }
 
-.deck-column.is-selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent), 0 3px 12px rgba(0, 0, 0, 0.08);
-}
-
-.dark-theme .deck-column.is-selected {
-  box-shadow: 0 0 0 1px var(--accent), 0 3px 14px rgba(0, 0, 0, 0.35);
-}
-
 .deck-column-posts {
   flex: 1;
   min-height: 0;

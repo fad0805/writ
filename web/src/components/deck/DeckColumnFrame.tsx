@@ -26,7 +26,7 @@ export default function DeckColumnFrame({
   return (
     <section
       ref={columnRef}
-      className={`deck-column${isDragging ? " is-dragging" : ""}${dragOver ? " is-drag-over" : ""}${frame.selected ? " is-selected" : ""}`}
+      className={`deck-column${isDragging ? " is-dragging" : ""}${dragOver ? " is-drag-over" : ""}`}
       aria-label={`${frame.label} 칼럼`}
       data-column-kind={frame.kind}
       onDragOver={(event) => {

@@ -365,7 +365,6 @@ export default function DeckPage() {
               onMoveLeft: () => moveColumn(config.kind, -1),
               onMoveRight: () => moveColumn(config.kind, 1),
               onRemove: () => toggleColumn(config.kind),
-              selected: selectedColumnKind === config.kind,
             };
 
             if (isTimelineKind(config.kind)) {

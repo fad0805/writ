@@ -67,18 +67,16 @@ vi.mock("@/components/deck/TimelineColumn", async () => {
   return {
     default: ({
       kind,
-      frame,
       selectedPostId,
     }: {
       kind: string;
-      frame: { selected?: boolean };
       selectedPostId: number | null;
     }) =>
       React.createElement(
         "section",
         {
           "data-column-kind": kind,
-          className: `deck-column${frame.selected ? " is-selected" : ""}`,
+          className: "deck-column",
         },
         React.createElement(
           "div",
@@ -104,18 +102,16 @@ vi.mock("@/components/deck/ListingColumn", async () => {
   return {
     default: ({
       kind,
-      frame,
       selectedPostId,
     }: {
       kind: string;
-      frame: { selected?: boolean };
       selectedPostId: number | null;
     }) =>
       React.createElement(
         "section",
         {
           "data-column-kind": kind,
-          className: `deck-column${frame.selected ? " is-selected" : ""}`,
+          className: "deck-column",
         },
         React.createElement(
           "div",
@@ -143,14 +139,14 @@ vi.mock("@/components/deck/SearchColumn", async () => {
       frame,
       selectedPostId,
     }: {
-      frame: { kind: string; selected?: boolean };
+      frame: { kind: string };
       selectedPostId: number | null;
     }) =>
       React.createElement(
         "section",
         {
           "data-column-kind": frame.kind,
-          className: `deck-column${frame.selected ? " is-selected" : ""}`,
+          className: "deck-column",
         },
         React.createElement(
           "div",
@@ -178,14 +174,14 @@ vi.mock("@/components/deck/TagColumn", async () => {
       frame,
       selectedPostId,
     }: {
-      frame: { kind: string; selected?: boolean };
+      frame: { kind: string };
       selectedPostId: number | null;
     }) =>
       React.createElement(
         "section",
         {
           "data-column-kind": frame.kind,
-          className: `deck-column${frame.selected ? " is-selected" : ""}`,
+          className: "deck-column",
         },
         React.createElement(
           "div",
@@ -209,12 +205,12 @@ vi.mock("@/components/deck/TagColumn", async () => {
 vi.mock("@/components/deck/NotificationsColumn", async () => {
   const React = await import("react");
   return {
-    default: ({ frame }: { frame: { kind: string; selected?: boolean } }) =>
+    default: ({ frame }: { frame: { kind: string } }) =>
       React.createElement(
         "section",
         {
           "data-column-kind": frame.kind,
-          className: `deck-column${frame.selected ? " is-selected" : ""}`,
+          className: "deck-column",
         },
         React.createElement("div", {
           className: "deck-column-posts",
@@ -283,9 +279,6 @@ describe("DeckPage keyboard shortcuts", () => {
       await waitFor(() =>
         expect(screen.getByText("101")).toHaveClass("selected"),
       );
-      expect(
-        document.querySelector('[data-column-kind="home"]'),
-      ).toHaveClass("is-selected");
     },
   );
 
