@@ -32,6 +32,8 @@ export default function DeckPage() {
   const [globalRefresh, setGlobalRefresh] = useState(0);
   const [draggingKind, setDraggingKind] = useState<ColumnKind | null>(null);
   const [showControls, setShowControls] = useState(false);
+  const [selectedColumnKind, setSelectedColumnKind] = useState<ColumnKind | null>(null);
+  const [selectedPostId, setSelectedPostId] = useState<number | null>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   const deckRef = useRef<HTMLDivElement | null>(null);
   const pendingScrollRef = useRef<ColumnKind | null>(null);
@@ -143,6 +145,115 @@ export default function DeckPage() {
     });
   }, [columns]);
 
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const active = document.activeElement;
+      const tag = (active?.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      if (
+        active instanceof HTMLElement &&
+        (active.isContentEditable ||
+          active.closest(".ProseMirror, .episode-editor") !== null)
+      ) {
+        return;
+      }
+      if (
+        document.querySelector(
+          ".modal-overlay, .reply-modal-backdrop.active, .shortcut-help-backdrop.active",
+        )
+      ) {
+        return;
+      }
+
+      const selectColumnAt = (index: number) => {
+        if (index < 0 || index >= columns.length) return;
+        const kind = columns[index].kind;
+        const deck = deckRef.current;
+        const column = deck?.querySelector<HTMLElement>(
+          `[data-column-kind="${kind}"]`,
+        );
+        const scroller = column?.querySelector<HTMLElement>(".deck-column-posts");
+        setSelectedColumnKind(kind);
+        column?.scrollIntoView({
+          behavior: "smooth",
+          inline: "nearest",
+          block: "nearest",
+        });
+        if (!scroller) {
+          setSelectedPostId(null);
+          return;
+        }
+        const scrollerRect = scroller.getBoundingClientRect();
+        const cards = Array.from(
+          scroller.querySelectorAll<HTMLElement>(".post-card"),
+        );
+        const visible = cards.find(
+          (card) => card.getBoundingClientRect().bottom > scrollerRect.top + 1,
+        );
+        const target = visible ?? cards[0];
+        const id = target ? Number(target.dataset.postId) : NaN;
+        setSelectedPostId(Number.isFinite(id) ? id : null);
+        target?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      };
+
+      if (/^[1-9]$/.test(event.key)) {
+        const index = Number(event.key) - 1;
+        if (index >= columns.length) return;
+        event.preventDefault();
+        selectColumnAt(index);
+        return;
+      }
+
+      if (event.key === "j" || event.key === "k") {
+        if (selectedColumnKind === null) {
+          if (columns.length === 0) return;
+          event.preventDefault();
+          selectColumnAt(0);
+          return;
+        }
+        event.preventDefault();
+        const column = deckRef.current?.querySelector<HTMLElement>(
+          `[data-column-kind="${selectedColumnKind}"]`,
+        );
+        const scroller = column?.querySelector<HTMLElement>(".deck-column-posts");
+        const cards = Array.from(
+          scroller?.querySelectorAll<HTMLElement>(".post-card") ?? [],
+        );
+        if (cards.length === 0) return;
+        const currentIndex = selectedPostId === null
+          ? -1
+          : cards.findIndex(
+              (card) => Number(card.dataset.postId) === selectedPostId,
+            );
+        const nextIndex = event.key === "j"
+          ? Math.min(currentIndex + 1, cards.length - 1)
+          : Math.max(currentIndex - 1, 0);
+        const target = cards[nextIndex];
+        const id = Number(target.dataset.postId);
+        setSelectedPostId(Number.isFinite(id) ? id : null);
+        target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        return;
+      }
+
+      if (event.key === ".") {
+        if (selectedColumnKind === null || selectedPostId === null) return;
+        event.preventDefault();
+        const column = deckRef.current?.querySelector<HTMLElement>(
+          `[data-column-kind="${selectedColumnKind}"]`,
+        );
+        const scroller = column?.querySelector<HTMLElement>(".deck-column-posts");
+        if (!scroller) return;
+        const first = scroller.querySelector<HTMLElement>(".post-card");
+        const id = first ? Number(first.dataset.postId) : NaN;
+        setSelectedPostId(Number.isFinite(id) ? id : null);
+        first?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [columns, selectedColumnKind, selectedPostId]);
+
   const saveColumns = (next: DeckColumnConfig[]) => {
     setColumns(next);
     storageSet(STORAGE_KEY, JSON.stringify(next));
@@ -160,6 +271,10 @@ export default function DeckPage() {
     const next = exists
       ? columns.filter((c) => c.kind !== kind)
       : [...columns, { kind }];
+    if (exists && selectedColumnKind === kind) {
+      setSelectedColumnKind(null);
+      setSelectedPostId(null);
+    }
     saveColumns(next);
   };
 
@@ -250,6 +365,7 @@ export default function DeckPage() {
               onMoveLeft: () => moveColumn(config.kind, -1),
               onMoveRight: () => moveColumn(config.kind, 1),
               onRemove: () => toggleColumn(config.kind),
+              selected: selectedColumnKind === config.kind,
             };
 
             if (isTimelineKind(config.kind)) {
@@ -260,6 +376,7 @@ export default function DeckPage() {
                   frame={frame}
                   globalRefresh={globalRefresh}
                   viewerId={user?.id ?? null}
+                  selectedPostId={selectedColumnKind === config.kind ? selectedPostId : null}
                 />
               );
             }
@@ -270,6 +387,7 @@ export default function DeckPage() {
                   kind={config.kind}
                   frame={frame}
                   globalRefresh={globalRefresh}
+                  selectedPostId={selectedColumnKind === config.kind ? selectedPostId : null}
                 />
               );
             }
@@ -288,6 +406,7 @@ export default function DeckPage() {
                   key={config.kind}
                   frame={frame}
                   globalRefresh={globalRefresh}
+                  selectedPostId={selectedColumnKind === config.kind ? selectedPostId : null}
                 />
               );
             }
@@ -298,6 +417,7 @@ export default function DeckPage() {
                 frame={frame}
                 globalRefresh={globalRefresh}
                 onTagChange={setTagForColumn}
+                selectedPostId={selectedColumnKind === config.kind ? selectedPostId : null}
               />
             );
           })}

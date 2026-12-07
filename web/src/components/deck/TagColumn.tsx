@@ -22,11 +22,13 @@ export default function TagColumn({
   frame,
   globalRefresh,
   onTagChange,
+  selectedPostId,
 }: {
   tag?: string;
   frame: DeckFrameBase;
   globalRefresh: number;
   onTagChange: (tag: string) => void;
+  selectedPostId: number | null;
 }) {
   const normalizedTag = (tag || "").trim();
   const [input, setInput] = useState(normalizedTag);
@@ -202,6 +204,7 @@ export default function TagColumn({
           <PostCard
             key={post.id}
             post={post}
+            selected={post.id === selectedPostId}
             onUpdate={handleUpdate}
             onDelete={handleDelete}
           />

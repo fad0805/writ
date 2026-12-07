@@ -20,11 +20,13 @@ export default function TimelineColumn({
   frame,
   globalRefresh,
   viewerId,
+  selectedPostId,
 }: {
   kind: TimelineKind;
   frame: DeckFrameBase;
   globalRefresh: number;
   viewerId: number | null;
+  selectedPostId: number | null;
 }) {
   const [posts, setPosts] = useState<PostData[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -166,6 +168,7 @@ export default function TimelineColumn({
           <PostCard
             key={post.id}
             post={post}
+            selected={post.id === selectedPostId}
             onUpdate={handleUpdate}
             onDelete={handleDelete}
           />

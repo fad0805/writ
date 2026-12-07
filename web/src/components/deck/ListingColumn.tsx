@@ -12,10 +12,12 @@ export default function ListingColumn({
   kind,
   frame,
   globalRefresh,
+  selectedPostId,
 }: {
   kind: ListingKind;
   frame: DeckFrameBase;
   globalRefresh: number;
+  selectedPostId: number | null;
 }) {
   const [posts, setPosts] = useState<PostData[]>([]);
   const [offset, setOffset] = useState(0);
@@ -125,6 +127,7 @@ export default function ListingColumn({
           <PostCard
             key={post.id}
             post={post}
+            selected={post.id === selectedPostId}
             onUpdate={handleUpdate}
             onDelete={handleDelete}
           />

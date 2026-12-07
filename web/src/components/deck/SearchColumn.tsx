@@ -19,9 +19,11 @@ import {
 export default function SearchColumn({
   frame,
   globalRefresh,
+  selectedPostId,
 }: {
   frame: DeckFrameBase;
   globalRefresh: number;
+  selectedPostId: number | null;
 }) {
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
@@ -196,7 +198,7 @@ export default function SearchColumn({
               <div className="deck-search-section">
                 <div className="deck-search-heading">게시글</div>
                 {results.posts.map((p) => (
-                  <PostCard key={p.id} post={p} />
+                  <PostCard key={p.id} post={p} selected={p.id === selectedPostId} />
                 ))}
               </div>
             )}

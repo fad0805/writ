@@ -34,6 +34,7 @@ export interface DeckFrameBase {
   onMoveLeft: () => void;
   onMoveRight: () => void;
   onRemove: () => void;
+  selected?: boolean;
 }
 
 export const DEFAULT_COLUMNS: DeckColumnConfig[] = [

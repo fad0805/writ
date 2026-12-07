@@ -120,6 +120,7 @@ export default function KeyboardShortcuts() {
           ) : (
           <dl>
             <dt>j / k</dt><dd>다음 / 이전 포스트 선택</dd>
+            <dt>1~9</dt><dd>덱 칼럼 선택</dd>
             <dt>Enter</dt><dd>포스트 열기</dd>
             <dt>f</dt><dd>좋아요</dd>
             <dt>b</dt><dd>부스트</dd>
