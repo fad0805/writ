@@ -6536,7 +6536,7 @@ input[type="checkbox"] {
 .deck-columns {
   display: flex;
   flex: 1;
-  gap: 8px;
+  gap: 2px;
   min-height: 0;
   overflow-x: auto;
   overflow-y: hidden;
@@ -6568,7 +6568,8 @@ input[type="checkbox"] {
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  background: var(--bg-tertiary);
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: oklch(from var(--accent) calc(l * 1.2) c h / 0.4);
   border-bottom: 1px solid var(--border-light);
   cursor: pointer;
 }
@@ -6629,7 +6630,7 @@ input[type="checkbox"] {
 .deck-column-posts {
   flex: 1;
   min-height: 0;
-  padding: 8px;
+  padding: 2px 3px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior-x: auto;
