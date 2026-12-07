@@ -14,6 +14,7 @@ from app.routes.api._admin import admin_router
 from app.routes.api._announcements import announcements_router
 from app.routes.api._auth import auth_router
 from app.routes.api._developer import developer_router
+from app.routes.api._deck import deck_router
 from app.routes.api._emojis import emoji_router
 from app.routes.api._episodes import (
     _episode_json,
@@ -81,6 +82,7 @@ router.include_router(settings_router)
 router.include_router(migration_router)
 router.include_router(export_router)
 router.include_router(tags_router)
+router.include_router(deck_router)
 router.include_router(users_router)
 router.include_router(admin_router)
 

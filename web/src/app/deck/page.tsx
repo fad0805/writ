@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { api } from "@/lib/api";
 import Icon from "@/components/Icon";
 import { storageSet } from "@/lib/storage";
 import { useMediaQuery } from "@/lib/useMediaQuery";
@@ -15,6 +16,7 @@ import {
   STORAGE_KEY,
   isTimelineKind,
   loadColumns,
+  normalizeColumns,
 } from "@/components/deck/config";
 import TimelineColumn from "@/components/deck/TimelineColumn";
 import ListingColumn from "@/components/deck/ListingColumn";
@@ -34,6 +36,8 @@ export default function DeckPage() {
   const deckRef = useRef<HTMLDivElement | null>(null);
   const pendingScrollRef = useRef<ColumnKind | null>(null);
   const autoScrollRef = useRef<{ dir: number; raf: number } | null>(null);
+  const saveTimerRef = useRef<number | null>(null);
+  const userId = user?.id ?? null;
 
   const stopAutoScroll = useCallback(() => {
     if (autoScrollRef.current) {
@@ -80,8 +84,36 @@ export default function DeckPage() {
   }, [redirectToSingle, router]);
 
   useEffect(() => {
-    const id = setTimeout(() => setColumns(loadColumns()), 0);
-    return () => clearTimeout(id);
+    if (!userId) return;
+    let cancelled = false;
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    api
+      .getDeckLayout()
+      .then((data) => {
+        if (cancelled) return;
+        if (data.configured) {
+          setColumns(normalizeColumns(data.columns));
+        } else {
+          const local = loadColumns();
+          setColumns(local);
+          if (local.length) api.saveDeckLayout(local).catch(() => {});
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setColumns(loadColumns());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  useEffect(() => () => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+    }
   }, []);
 
   useEffect(() => {
@@ -114,6 +146,13 @@ export default function DeckPage() {
   const saveColumns = (next: DeckColumnConfig[]) => {
     setColumns(next);
     storageSet(STORAGE_KEY, JSON.stringify(next));
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      api.saveDeckLayout(next).catch(() => {});
+    }, 300);
   };
 
   const toggleColumn = (kind: ColumnKind) => {

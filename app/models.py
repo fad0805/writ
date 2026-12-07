@@ -75,6 +75,7 @@ class User(Base):
     deck_mode = Column(Boolean, default=False)
     display_handle = Column(String(64), default="")
     follow_list_visibility = Column(String(16), default="public")
+    deck_columns = Column(JSON)
     custom_fields = Column(JSON, default=list)
     profile_hashtags = Column(JSON, default=list)
     enable_reactions = Column(Boolean, default=True)

@@ -335,6 +335,11 @@ export interface TagPageData {
   has_more: boolean;
 }
 
+export interface DeckLayoutColumn {
+  kind: string;
+  tag?: string;
+}
+
 export interface NoticeData {
   id: number;
   uuid: string;
@@ -407,6 +412,15 @@ export const api = {
     request<{ posts: PostData[]; timeline_type: string; has_more: boolean; cursor?: string | null; _emojis?: { keyword: string; file_name: string; url: string; aliases: string[] }[] }>(
       `/api/timeline/${type}?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`
     ),
+
+  // Deck layout
+  getDeckLayout: () =>
+    request<{ columns: DeckLayoutColumn[]; configured: boolean }>(`/api/deck/layout`),
+  saveDeckLayout: (columns: DeckLayoutColumn[]) =>
+    request<{ columns: DeckLayoutColumn[] }>(`/api/deck/layout`, {
+      method: "POST",
+      body: JSON.stringify({ columns }),
+    }),
 
   // Posts
   getPost: (id: number, reply_offset = 0, reply_limit = 5, ancestor_offset = 0, ancestor_limit = 20) =>

@@ -54,27 +54,39 @@ export function isColumnKind(value: unknown): value is ColumnKind {
   return typeof value === "string" && COLUMN_DEFS.some((def) => def.kind === value);
 }
 
+export function normalizeColumns(raw: unknown): DeckColumnConfig[] {
+  if (!Array.isArray(raw)) return [];
+  const valid: DeckColumnConfig[] = [];
+  const seen = new Set<ColumnKind>();
+  for (const item of raw) {
+    if (typeof item === "string") {
+      if (isColumnKind(item) && !seen.has(item)) {
+        seen.add(item);
+        valid.push({ kind: item });
+      }
+    } else if (item && typeof item === "object" && "kind" in item) {
+      const kind = (item as { kind: unknown }).kind;
+      if (!isColumnKind(kind) || seen.has(kind)) continue;
+      seen.add(kind);
+      const tagValue = (item as { tag?: unknown }).tag;
+      if (kind === "tag" && typeof tagValue === "string") {
+        const tag = tagValue.trim().replace(/^#+/, "").toLowerCase();
+        valid.push(tag ? { kind, tag } : { kind });
+      } else {
+        valid.push({ kind });
+      }
+    }
+  }
+  return valid;
+}
+
 export function loadColumns(): DeckColumnConfig[] {
   const raw = storageGet(STORAGE_KEY);
   if (raw) {
     try {
       const parsed: unknown = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        const valid: DeckColumnConfig[] = [];
-        for (const item of parsed) {
-          if (typeof item === "string") {
-            if (isColumnKind(item)) valid.push({ kind: item });
-          } else if (item && typeof item === "object" && "kind" in item) {
-            const kind = (item as { kind: unknown }).kind;
-            if (!isColumnKind(kind)) continue;
-            const tagValue = (item as { tag?: unknown }).tag;
-            if (kind === "tag" && typeof tagValue === "string") {
-              valid.push({ kind, tag: tagValue });
-            } else {
-              valid.push({ kind });
-            }
-          }
-        }
+        const valid = normalizeColumns(parsed);
         if (valid.length || parsed.length === 0) return valid;
       }
     } catch {
@@ -87,9 +99,7 @@ export function loadColumns(): DeckColumnConfig[] {
     try {
       const parsed: unknown = JSON.parse(legacy);
       if (Array.isArray(parsed)) {
-        const valid = parsed
-          .filter(isTimelineKind)
-          .map((kind): DeckColumnConfig => ({ kind }));
+        const valid = normalizeColumns(parsed);
         if (valid.length) return valid;
       }
     } catch {
