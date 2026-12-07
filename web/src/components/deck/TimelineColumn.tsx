@@ -14,6 +14,7 @@ import {
   normalizeIncomingBoost,
   type StreamPostData,
 } from "./helpers";
+import { useDeckPostShortcuts } from "./useDeckPostShortcuts";
 
 export default function TimelineColumn({
   kind,
@@ -151,6 +152,13 @@ export default function TimelineColumn({
   }, []);
 
   const refresh = () => setReloadKey((k) => k + 1);
+
+  useDeckPostShortcuts({
+    selectedPostId,
+    getPost: (id) => posts.find((post) => post.id === id),
+    updatePost: (id, updater) =>
+      setPosts((prev) => prev.map((post) => (post.id === id ? updater(post) : post))),
+  });
 
   return (
     <DeckColumnFrame frame={{ ...frame, count: posts.length }} onRefresh={refresh}>

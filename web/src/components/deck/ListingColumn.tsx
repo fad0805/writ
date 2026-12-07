@@ -7,6 +7,7 @@ import DeckScrollBody from "./DeckScrollBody";
 import type { DeckFrameBase, ListingKind } from "./config";
 import { PAGE_SIZE } from "./config";
 import { mergeNewFirst, mergeUniquePosts } from "./helpers";
+import { useDeckPostShortcuts } from "./useDeckPostShortcuts";
 
 export default function ListingColumn({
   kind,
@@ -110,6 +111,13 @@ export default function ListingColumn({
 
   const emptyText =
     kind === "bookmarks" ? "북마크한 게시글이 없습니다." : "즐겨찾기한 게시글이 없습니다.";
+
+  useDeckPostShortcuts({
+    selectedPostId,
+    getPost: (id) => posts.find((post) => post.id === id),
+    updatePost: (id, updater) =>
+      setPosts((prev) => prev.map((post) => (post.id === id ? updater(post) : post))),
+  });
 
   return (
     <DeckColumnFrame frame={{ ...frame, count: posts.length }} onRefresh={refresh}>

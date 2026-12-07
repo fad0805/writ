@@ -322,26 +322,43 @@ const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onRepl
   }, [post.id, seriesMatch, episodeMatch, loadingQuote]);
 
   useEffect(() => {
+    type ShortcutDetail = {
+      postId?: number;
+      index?: number;
+      onlySelected?: boolean;
+    };
+    const matches = (detail: ShortcutDetail | undefined) => {
+      if (detail?.postId && detail.postId !== post.id) return false;
+      if (detail?.onlySelected && !selected) return false;
+      return true;
+    };
     const onOpenMedia = (e: Event) => {
-      const d = (e as CustomEvent).detail;
-      if (d && d.postId && d.postId !== post.id) return;
+      const d = (e as CustomEvent<ShortcutDetail>).detail;
+      if (!matches(d)) return;
       const media = post.media_attachments || [];
       if (!media.length) return;
       setRevealedSensitive(true);
       setViewerIndex(d && typeof d.index === "number" ? d.index : 0);
     };
     const onReveal = (e: Event) => {
-      const d = (e as CustomEvent).detail;
-      if (d && d.postId && d.postId !== post.id) return;
+      const d = (e as CustomEvent<ShortcutDetail>).detail;
+      if (!matches(d)) return;
       setRevealedSensitive(true);
+    };
+    const onReply = (e: Event) => {
+      const d = (e as CustomEvent<ShortcutDetail>).detail;
+      if (!matches(d)) return;
+      setShowReply(true);
     };
     window.addEventListener("writ:open-media", onOpenMedia);
     window.addEventListener("writ:reveal-post", onReveal);
+    window.addEventListener("writ:reply-post", onReply);
     return () => {
       window.removeEventListener("writ:open-media", onOpenMedia);
       window.removeEventListener("writ:reveal-post", onReveal);
+      window.removeEventListener("writ:reply-post", onReply);
     };
-  }, [post]);
+  }, [post, selected]);
 
   useEffect(() => {
     if (!showMoreActions) return;

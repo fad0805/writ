@@ -16,6 +16,7 @@ import {
   postMatchesTag,
   type StreamPostData,
 } from "./helpers";
+import { useDeckPostShortcuts } from "./useDeckPostShortcuts";
 
 export default function TagColumn({
   tag,
@@ -165,6 +166,13 @@ export default function TagColumn({
       onTagChange(next);
     }
   };
+
+  useDeckPostShortcuts({
+    selectedPostId,
+    getPost: (id) => posts.find((post) => post.id === id),
+    updatePost: (id, updater) =>
+      setPosts((prev) => prev.map((post) => (post.id === id ? updater(post) : post))),
+  });
 
   return (
     <DeckColumnFrame

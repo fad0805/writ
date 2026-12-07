@@ -166,6 +166,12 @@ export default function DeckPage() {
         return;
       }
 
+      if (event.key === "Escape" && selectedPostId !== null) {
+        event.preventDefault();
+        setSelectedPostId(null);
+        return;
+      }
+
       const selectColumnAt = (index: number) => {
         if (index < 0 || index >= columns.length) return;
         const kind = columns[index].kind;

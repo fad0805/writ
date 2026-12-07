@@ -285,6 +285,24 @@ describe("DeckPage keyboard shortcuts", () => {
     },
   );
 
+  it("clears the selected post with Escape", async () => {
+    render(<DeckPage />);
+
+    await waitFor(() =>
+      expect(screen.queryAllByTestId(/^posts-/)).toHaveLength(2),
+    );
+
+    fireEvent.keyDown(window, { key: "1" });
+    await waitFor(() =>
+      expect(screen.getByText("101")).toHaveClass("selected"),
+    );
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.getByText("101")).not.toHaveClass("selected"),
+    );
+  });
+
   it("moves between posts in the selected column with j/k", async () => {
     render(<DeckPage />);
 

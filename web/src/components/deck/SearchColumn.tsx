@@ -15,6 +15,7 @@ import {
   postMatchesQuery,
   type StreamPostData,
 } from "./helpers";
+import { useDeckPostShortcuts } from "./useDeckPostShortcuts";
 
 export default function SearchColumn({
   frame,
@@ -128,6 +129,22 @@ export default function SearchColumn({
   const totalResults = results
     ? results.posts.length + results.users.length + results.novels.length
     : 0;
+
+  useDeckPostShortcuts({
+    selectedPostId,
+    getPost: (id) => results?.posts.find((post) => post.id === id),
+    updatePost: (id, updater) =>
+      setResults((prev) =>
+        prev
+          ? {
+              ...prev,
+              posts: prev.posts.map((post) =>
+                post.id === id ? updater(post) : post,
+              ),
+            }
+          : prev,
+      ),
+  });
 
   return (
     <DeckColumnFrame frame={{ ...frame, count: totalResults }} onRefresh={refresh}>
