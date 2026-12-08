@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type NotificationData } from "@/lib/api";
+import { api, type NotificationData, type PostData } from "@/lib/api";
 import NotificationItem from "@/components/NotificationItem";
 import { useEmojiList } from "@/lib/emojis";
 import { onNotificationStream } from "@/lib/notificationStream";
@@ -9,13 +9,18 @@ import DeckScrollBody from "./DeckScrollBody";
 import type { DeckFrameBase } from "./config";
 import { PAGE_SIZE } from "./config";
 import { mergeNewFirst } from "./helpers";
+import { useDeckPostShortcuts } from "./useDeckPostShortcuts";
 
 export default function NotificationsColumn({
   frame,
   globalRefresh,
+  selectedPostId,
+  onOpenPost,
 }: {
   frame: DeckFrameBase;
   globalRefresh: number;
+  selectedPostId: number | null;
+  onOpenPost?: (post: PostData) => void;
 }) {
   const emojis = useEmojiList();
   const [notifs, setNotifs] = useState<NotificationData[]>([]);
@@ -109,6 +114,20 @@ export default function NotificationsColumn({
     setNotifs((prev) => prev.filter((n) => n.id !== id));
   }, []);
 
+  const posts = notifs.flatMap((n) => (n.post ? [n.post] : []));
+
+  useDeckPostShortcuts({
+    selectedPostId,
+    getPost: (id) => posts.find((post) => post.id === id),
+    updatePost: (id, updater) =>
+      setNotifs((prev) =>
+        prev.map((n) =>
+          n.post && n.post.id === id ? { ...n, post: updater(n.post) } : n,
+        ),
+      ),
+    onOpen: onOpenPost,
+  });
+
   useEffect(() => {
     (window as unknown as { __deckNotifVisible?: boolean }).__deckNotifVisible = true;
     window.dispatchEvent(new CustomEvent("decknotifvisible", { detail: true }));
@@ -140,6 +159,7 @@ export default function NotificationsColumn({
             onApprove={handleApprove}
             onReject={handleReject}
             onRemove={handleRemove}
+            selectedPostId={selectedPostId}
           />
         ))}
       </DeckScrollBody>

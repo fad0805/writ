@@ -887,6 +887,8 @@ export default function DeckPage() {
                   key={config.kind}
                   frame={frame}
                   globalRefresh={globalRefresh}
+                  selectedPostId={listSelectedPostId}
+                  onOpenPost={openListPost}
                 />
               );
             } else if (config.kind === "search") {

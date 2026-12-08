@@ -82,12 +82,14 @@ export default function NotificationItem({
   onApprove,
   onReject,
   onRemove,
+  selectedPostId,
 }: {
   n: NotificationData;
   emojiMap: CustomEmoji[];
   onApprove: (username: string) => void | Promise<void>;
   onReject: (username: string) => void | Promise<void>;
   onRemove: (id: number) => void;
+  selectedPostId?: number | null;
 }) {
   const router = useRouter();
 
@@ -96,7 +98,13 @@ export default function NotificationItem({
     return null;
   }
   if ((n.type === "mention" || n.type === "reply") && n.post && n.from_user) {
-    return <PostCard post={n.post} mentionBy={n.from_user} />;
+    return (
+      <PostCard
+        post={n.post}
+        mentionBy={n.from_user}
+        selected={n.post.id === selectedPostId}
+      />
+    );
   }
 
   const migrate = async (approve: boolean) => {
@@ -180,7 +188,13 @@ export default function NotificationItem({
             <button onClick={() => onReject(n.from_user!.username)} className="btn btn-small btn-follow text-muted">거절</button>
           </div>
         )}
-        {n.post && <PostCard post={n.post} readonly />}
+        {n.post && (
+          <PostCard
+            post={n.post}
+            readonly
+            selected={n.post.id === selectedPostId}
+          />
+        )}
       </div>
     </div>
   );
