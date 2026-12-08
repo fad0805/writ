@@ -68,9 +68,11 @@ vi.mock("@/components/deck/TimelineColumn", async () => {
     default: ({
       kind,
       selectedPostId,
+      onOpenPost,
     }: {
       kind: string;
       selectedPostId: number | null;
+      onOpenPost?: (post: { id: number }) => void;
     }) =>
       React.createElement(
         "section",
@@ -87,9 +89,20 @@ vi.mock("@/components/deck/TimelineColumn", async () => {
               {
                 key: id,
                 "data-post-id": id,
+                "data-target-post-id": id,
                 className: `post-card${id === selectedPostId ? " selected" : ""}`,
               },
               String(id),
+              React.createElement("a", {
+                href: `/@writer/abcd${id}`,
+                className: "post-time",
+                "data-testid": `time-${kind}-${id}`,
+              }, "time"),
+              React.createElement("button", {
+                type: "button",
+                "data-testid": `open-${kind}-${id}`,
+                onClick: () => onOpenPost?.({ id }),
+              }),
             ),
           ),
         ),
@@ -220,8 +233,55 @@ vi.mock("@/components/deck/NotificationsColumn", async () => {
   };
 });
 
+vi.mock("@/components/deck/DeckDetailColumn", async () => {
+  const React = await import("react");
+  return {
+    default: ({
+      kind,
+      detail,
+      onBack,
+      onClearFocus,
+    }: {
+      kind: string;
+      detail: { target: { type: string; postId?: number; username?: string } };
+      onBack: () => void;
+      onClearFocus: () => void;
+    }) =>
+      React.createElement(
+        "section",
+        {
+          "data-column-kind": kind,
+          "data-testid": `detail-${kind}`,
+          className: "deck-column deck-column-detail",
+        },
+        React.createElement(
+          "div",
+          { className: "deck-column-detail-body" },
+          React.createElement(
+            "span",
+            { "data-testid": "detail-target" },
+            detail.target.type === "post"
+              ? `post:${detail.target.postId}`
+              : `user:${detail.target.username}`,
+          ),
+          React.createElement(
+            "button",
+            { type: "button", onClick: onBack },
+            "detail-back",
+          ),
+          React.createElement(
+            "button",
+            { type: "button", onClick: onClearFocus },
+            "detail-clear",
+          ),
+        ),
+      ),
+  };
+});
+
 describe("DeckPage keyboard shortcuts", () => {
   beforeEach(() => {
+    window.history.replaceState(null, "", "/deck");
     Element.prototype.scrollIntoView = vi.fn();
     HTMLElement.prototype.scrollTo = vi.fn();
   });
@@ -334,5 +394,104 @@ describe("DeckPage keyboard shortcuts", () => {
     await waitFor(() =>
       expect(screen.getByText("101")).toHaveClass("selected"),
     );
+  });
+
+  it("opens a post detail in the column and closes it with Backspace", async () => {
+    render(<DeckPage />);
+
+    await waitFor(() =>
+      expect(screen.queryAllByTestId(/^posts-/)).toHaveLength(2),
+    );
+
+    fireEvent.click(screen.getByTestId("open-home-101"));
+    await waitFor(() => expect(screen.getByTestId("detail-home")).toBeTruthy());
+    expect(screen.getByTestId("detail-target")).toHaveTextContent("post:101");
+    expect(
+      screen.getByTestId("posts-home").closest(".deck-column-slot-list"),
+    ).toHaveClass("is-covered");
+    expect(new URLSearchParams(window.location.search).get("details")).toBe(
+      "home:p:101",
+    );
+
+    fireEvent.keyDown(window, { key: "Backspace" });
+
+    await waitFor(() => expect(screen.queryByTestId("detail-home")).toBeNull());
+    expect(
+      screen.getByTestId("posts-home").closest(".deck-column-slot-list"),
+    ).not.toHaveClass("is-covered");
+    expect(screen.getByText("101")).toHaveClass("selected");
+    expect(new URLSearchParams(window.location.search).get("details")).toBeNull();
+  });
+
+  it("opens a post detail from the post time link", async () => {
+    render(<DeckPage />);
+
+    await waitFor(() =>
+      expect(screen.queryAllByTestId(/^posts-/)).toHaveLength(2),
+    );
+
+    fireEvent.click(screen.getByTestId("time-home-101"));
+
+    await waitFor(() => expect(screen.getByTestId("detail-home")).toBeTruthy());
+    expect(screen.getByTestId("detail-target")).toHaveTextContent("post:101");
+  });
+
+  it("closes a user detail opened from the URL with Backspace", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/deck?details=home%3Au%3Awriter&focus=home",
+    );
+
+    render(<DeckPage />);
+
+    await waitFor(() => expect(screen.getByTestId("detail-home")).toBeTruthy());
+    expect(screen.getByTestId("detail-target")).toHaveTextContent("user:writer");
+
+    fireEvent.keyDown(window, { key: "Backspace" });
+
+    await waitFor(() => expect(screen.queryByTestId("detail-home")).toBeNull());
+    expect(new URLSearchParams(window.location.search).get("details")).toBeNull();
+  });
+
+  it("does not close a post detail with Backspace when nothing is focused", async () => {
+    render(<DeckPage />);
+
+    await waitFor(() =>
+      expect(screen.queryAllByTestId(/^posts-/)).toHaveLength(2),
+    );
+
+    fireEvent.click(screen.getByTestId("open-home-101"));
+    await waitFor(() => expect(screen.getByTestId("detail-home")).toBeTruthy());
+
+    fireEvent.click(screen.getByText("detail-clear"));
+    fireEvent.keyDown(window, { key: "Backspace" });
+
+    await waitFor(() => expect(screen.getByTestId("detail-home")).toBeTruthy());
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("detail-home")).toBeNull());
+  });
+
+  it("keeps multiple detail columns open and closes only the active one", async () => {
+    render(<DeckPage />);
+
+    await waitFor(() =>
+      expect(screen.queryAllByTestId(/^posts-/)).toHaveLength(2),
+    );
+
+    fireEvent.click(screen.getByTestId("open-home-101"));
+    await waitFor(() => expect(screen.getByTestId("detail-home")).toBeTruthy());
+
+    fireEvent.click(screen.getByTestId("open-social-201"));
+    await waitFor(() => expect(screen.getByTestId("detail-social")).toBeTruthy());
+    expect(screen.getByTestId("detail-home")).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: "Backspace" });
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("detail-social")).toBeNull(),
+    );
+    expect(screen.getByTestId("detail-home")).toBeTruthy();
   });
 });

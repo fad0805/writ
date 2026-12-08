@@ -368,6 +368,8 @@ const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onRepl
   }, [showMoreActions]);
 
   const handleContentClick = (e: React.MouseEvent) => {
+    if (e.defaultPrevented) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const anchor = (e.target as HTMLElement).closest('a');
     if (!anchor) return;
     const href = anchor.getAttribute('href');
@@ -442,7 +444,7 @@ const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onRepl
 
   return (
     <>
-      <div ref={cardRef} data-post-id={post.id} className={`post-card${current ? " current" : ""}${selected ? " selected" : ""}${post.visibility === "mention" ? " mention-card" : ""}`}>
+      <div ref={cardRef} data-post-id={post.id} data-target-post-id={targetId} className={`post-card${current ? " current" : ""}${selected ? " selected" : ""}${post.visibility === "mention" ? " mention-card" : ""}`}>
         {post.boosted_by && post.boosted_by.length > 0 && (
           <div className="boost-badge">
             <Icon name="refresh" size={12} /> <Avatar user={post.boosted_by[0]} className="boost-badge-avatar" /> <Link href={`/@${post.boosted_by[0].username}`}><span dangerouslySetInnerHTML={{ __html: sanitizeName(renderCustomEmojisWithOverrides(post.boosted_by[0].display_name || post.boosted_by[0].username, emojiList, postEmojis, 14)) }} /></Link>님이 부스트

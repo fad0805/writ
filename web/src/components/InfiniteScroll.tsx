@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useEffect, useCallback, ReactNode } from "react";
 import Loading from "./Loading";
+import { useScrollRoot } from "./ScrollRootContext";
 
 export default function InfiniteScroll({
   hasMore, loadingMore, loadMore, children,
@@ -10,17 +11,20 @@ export default function InfiniteScroll({
   const loadMoreRef = useRef(loadMore);
   const hasMoreRef = useRef(hasMore);
   const loadingRef = useRef(loadingMore);
+  const scrollRootRef = useScrollRoot();
 
   const checkNearBottom = useCallback(() => {
     if (loadingRef.current || !hasMoreRef.current) return;
-    const el = document.querySelector(".main-content");
+    const el = scrollRootRef
+      ? scrollRootRef.current
+      : document.querySelector<HTMLElement>(".main-content");
     if (!el) return;
     const { scrollTop, scrollHeight, clientHeight } = el;
     if (scrollHeight - scrollTop - clientHeight < 400) {
       loadingRef.current = true;
       loadMoreRef.current();
     }
-  }, []);
+  }, [scrollRootRef]);
 
   useEffect(() => {
     loadMoreRef.current = loadMore;
@@ -33,7 +37,9 @@ export default function InfiniteScroll({
     let timer: ReturnType<typeof setInterval> | null = null;
     let ro: ResizeObserver | null = null;
     const attach = () => {
-      el = document.querySelector(".main-content");
+      el = scrollRootRef
+        ? scrollRootRef.current
+        : document.querySelector<HTMLElement>(".main-content");
       if (el) {
         el.addEventListener("scroll", checkNearBottom, { passive: true });
         if (typeof ResizeObserver !== "undefined" && !ro) {
@@ -50,7 +56,7 @@ export default function InfiniteScroll({
       ro?.disconnect();
       el?.removeEventListener("scroll", checkNearBottom);
     };
-  }, [checkNearBottom]);
+  }, [checkNearBottom, scrollRootRef]);
 
   useEffect(() => {
     if (!loadingMore && hasMore) checkNearBottom();

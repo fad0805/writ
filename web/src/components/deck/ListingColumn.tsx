@@ -14,11 +14,13 @@ export default function ListingColumn({
   frame,
   globalRefresh,
   selectedPostId,
+  onOpenPost,
 }: {
   kind: ListingKind;
   frame: DeckFrameBase;
   globalRefresh: number;
   selectedPostId: number | null;
+  onOpenPost?: (post: PostData) => void;
 }) {
   const [posts, setPosts] = useState<PostData[]>([]);
   const [offset, setOffset] = useState(0);
@@ -117,6 +119,7 @@ export default function ListingColumn({
     getPost: (id) => posts.find((post) => post.id === id),
     updatePost: (id, updater) =>
       setPosts((prev) => prev.map((post) => (post.id === id ? updater(post) : post))),
+    onOpen: onOpenPost,
   });
 
   return (

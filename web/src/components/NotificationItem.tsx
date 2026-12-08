@@ -113,6 +113,7 @@ export default function NotificationItem({
 
   return (
     <div className="notif-card" data-type={n.type}
+      data-deck-user={n.type === "moderation" && n.metadata?.type === "new_user" ? n.from_user?.username : undefined}
       onClick={() => {
         if (n.type === "moderation" && n.metadata?.type === "report") router.push(`/admin/reports/${n.metadata.report_id}`);
         else if (n.type === "moderation" && n.metadata?.type === "new_user") router.push(`/@${n.from_user?.username}`);
@@ -121,7 +122,7 @@ export default function NotificationItem({
         else if (n.type === "archive") router.push("/users/settings/data");
       }}
       style={{ cursor: ((n.type === "moderation" && (n.metadata?.type === "report" || n.metadata?.type === "new_user")) || (n.type === "mention" && n.post?.is_dm) || n.type === "new_episode" || n.type === "archive") ? "pointer" : undefined }}>
-      <div className="notif-icon notif-icon-dynamic" style={{ color: n.type === "like" ? "#f1c40f" : n.type === "boost" ? "var(--accent)" : n.type === "follow" ? "#4fc3f7" : n.type === "new_episode" ? "#9b59b6" : n.type === "archive" ? "var(--accent)" : (n.type === "moderation" && n.metadata?.type === "new_user") ? "#4fc3f7" : n.type === "moderation" ? "var(--danger)" : "var(--text-muted)", borderRadius: 8, overflow: "hidden", flexShrink: 0, cursor: n.from_user && n.type !== "archive" ? "pointer" : undefined }} onClick={n.from_user && n.type !== "archive" ? (e) => { e.stopPropagation(); router.push(`/@${n.from_user!.username}`); } : undefined}>
+      <div className="notif-icon notif-icon-dynamic" data-deck-user={n.from_user && n.type !== "archive" ? n.from_user.username : undefined} style={{ color: n.type === "like" ? "#f1c40f" : n.type === "boost" ? "var(--accent)" : n.type === "follow" ? "#4fc3f7" : n.type === "new_episode" ? "#9b59b6" : n.type === "archive" ? "var(--accent)" : (n.type === "moderation" && n.metadata?.type === "new_user") ? "#4fc3f7" : n.type === "moderation" ? "var(--danger)" : "var(--text-muted)", borderRadius: 8, overflow: "hidden", flexShrink: 0, cursor: n.from_user && n.type !== "archive" ? "pointer" : undefined }} onClick={n.from_user && n.type !== "archive" ? (e) => { e.stopPropagation(); router.push(`/@${n.from_user!.username}`); } : undefined}>
         {n.from_user && (n.type === "like" || n.type === "boost" || n.type === "follow" || n.type === "follow_request" || n.type === "mention" || n.type === "new_episode" || n.type === "poll_ended" || (n.type === "moderation" && n.metadata?.type === "new_user") || (n.type === "moderation" && n.metadata?.type === "migrate_request")) ? (
           <Avatar user={n.from_user} style={{ width: 40, height: 40, borderRadius: 8 }} />
         ) : (

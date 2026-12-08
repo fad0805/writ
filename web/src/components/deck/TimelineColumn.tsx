@@ -22,12 +22,14 @@ export default function TimelineColumn({
   globalRefresh,
   viewerId,
   selectedPostId,
+  onOpenPost,
 }: {
   kind: TimelineKind;
   frame: DeckFrameBase;
   globalRefresh: number;
   viewerId: number | null;
   selectedPostId: number | null;
+  onOpenPost?: (post: PostData) => void;
 }) {
   const [posts, setPosts] = useState<PostData[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -158,6 +160,7 @@ export default function TimelineColumn({
     getPost: (id) => posts.find((post) => post.id === id),
     updatePost: (id, updater) =>
       setPosts((prev) => prev.map((post) => (post.id === id ? updater(post) : post))),
+    onOpen: onOpenPost,
   });
 
   return (

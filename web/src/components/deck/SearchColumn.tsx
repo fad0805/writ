@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { api, type SearchResults } from "@/lib/api";
+import { api, type PostData, type SearchResults } from "@/lib/api";
 import PostCard from "@/components/PostCard";
 import Avatar from "@/components/Avatar";
 import Icon from "@/components/Icon";
@@ -21,10 +21,12 @@ export default function SearchColumn({
   frame,
   globalRefresh,
   selectedPostId,
+  onOpenPost,
 }: {
   frame: DeckFrameBase;
   globalRefresh: number;
   selectedPostId: number | null;
+  onOpenPost?: (post: PostData) => void;
 }) {
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
@@ -144,6 +146,7 @@ export default function SearchColumn({
             }
           : prev,
       ),
+    onOpen: onOpenPost,
   });
 
   return (

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { api, type PostData } from "@/lib/api";
 import { applyLike } from "@/lib/timeline";
 
-function isShortcutBlocked(event: KeyboardEvent): boolean {
+export function isShortcutBlocked(event: KeyboardEvent): boolean {
   if (event.metaKey || event.ctrlKey || event.altKey) return true;
   const active = document.activeElement;
   const tag = (active?.tagName || "").toLowerCase();
@@ -13,6 +13,18 @@ function isShortcutBlocked(event: KeyboardEvent): boolean {
     active instanceof HTMLElement &&
     (active.isContentEditable ||
       active.closest(".ProseMirror, .episode-editor") !== null)
+  ) {
+    return true;
+  }
+  const target = event.target instanceof HTMLElement ? event.target : null;
+  const targetTag = (target?.tagName || "").toLowerCase();
+  if (targetTag === "input" || targetTag === "textarea" || targetTag === "select") {
+    return true;
+  }
+  if (
+    target &&
+    (target.isContentEditable ||
+      target.closest(".ProseMirror, .episode-editor") !== null)
   ) {
     return true;
   }
@@ -27,16 +39,18 @@ export function useDeckPostShortcuts({
   selectedPostId,
   getPost,
   updatePost,
+  onOpen,
 }: {
   selectedPostId: number | null;
   getPost: (id: number) => PostData | undefined;
   updatePost: (id: number, updater: (post: PostData) => PostData) => void;
+  onOpen?: (post: PostData) => void;
 }) {
   const router = useRouter();
-  const accessRef = useRef({ getPost, updatePost });
+  const accessRef = useRef({ getPost, updatePost, onOpen });
 
   useEffect(() => {
-    accessRef.current = { getPost, updatePost };
+    accessRef.current = { getPost, updatePost, onOpen };
   });
 
   useEffect(() => {
@@ -105,6 +119,11 @@ export function useDeckPostShortcuts({
 
       if (event.key === "Enter") {
         event.preventDefault();
+        const open = accessRef.current.onOpen;
+        if (open) {
+          open(post);
+          return;
+        }
         router.push(
           post.boost_of_id
             ? `/post/${post.boost_of_id}`

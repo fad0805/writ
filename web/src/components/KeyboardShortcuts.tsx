@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, useCallback, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import dynamic from "next/dynamic";
 
@@ -8,6 +8,8 @@ const NewPostModal = dynamic(() => import("./NewPostModal"), { ssr: false });
 
 export default function KeyboardShortcuts() {
   const router = useRouter();
+  const pathname = usePathname();
+  const isDeck = pathname?.startsWith("/deck") ?? false;
   const { user } = useAuth();
   const [showHelp, setShowHelp] = useState(false);
   const [helpTab, setHelpTab] = useState<"general" | "timeline">("general");
@@ -20,6 +22,7 @@ export default function KeyboardShortcuts() {
     const isEditing = tag === "input" || tag === "textarea" || tag === "select" || document.activeElement?.closest(".ProseMirror, .episode-editor") != null;
 
     if (e.key === "Backspace" && !isEditing && !e.repeat) {
+      if (isDeck) return;
       if (document.querySelector(".modal-overlay")) return;
       e.preventDefault();
       router.back();
@@ -86,7 +89,7 @@ export default function KeyboardShortcuts() {
       window.dispatchEvent(new Event("themechange"));
       return;
     }
-  }, [router, user, showHelp]);
+  }, [router, user, showHelp, isDeck]);
 
   useEffect(() => {
     document.addEventListener("keydown", handleKey);

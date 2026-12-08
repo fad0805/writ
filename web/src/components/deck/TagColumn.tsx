@@ -24,12 +24,14 @@ export default function TagColumn({
   globalRefresh,
   onTagChange,
   selectedPostId,
+  onOpenPost,
 }: {
   tag?: string;
   frame: DeckFrameBase;
   globalRefresh: number;
   onTagChange: (tag: string) => void;
   selectedPostId: number | null;
+  onOpenPost?: (post: PostData) => void;
 }) {
   const normalizedTag = (tag || "").trim();
   const [input, setInput] = useState(normalizedTag);
@@ -172,6 +174,7 @@ export default function TagColumn({
     getPost: (id) => posts.find((post) => post.id === id),
     updatePost: (id, updater) =>
       setPosts((prev) => prev.map((post) => (post.id === id ? updater(post) : post))),
+    onOpen: onOpenPost,
   });
 
   return (

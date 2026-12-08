@@ -17,6 +17,7 @@ interface CacheEntry {
 interface HoverCardState {
   username: string;
   rect: DOMRect;
+  columnKind: string | null;
   data: AccountCardData | null;
   loading: boolean;
   failed: boolean;
@@ -311,6 +312,9 @@ export default function AccountHoverCard() {
     setState({
       username,
       rect: anchor.getBoundingClientRect(),
+      columnKind:
+        anchor.closest<HTMLElement>("[data-column-kind]")?.dataset.columnKind ??
+        null,
       data: cached,
       loading: !cached,
       failed: false,
@@ -387,6 +391,7 @@ export default function AccountHoverCard() {
     document.addEventListener("keydown", onKeyDown);
     window.addEventListener("scroll", hide, true);
     window.addEventListener("resize", hide);
+    window.addEventListener("decknavigate", hide);
     return () => {
       document.removeEventListener("pointerover", onPointerOver);
       document.removeEventListener("pointerout", onPointerOut);
@@ -396,6 +401,7 @@ export default function AccountHoverCard() {
       document.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("scroll", hide, true);
       window.removeEventListener("resize", hide);
+      window.removeEventListener("decknavigate", hide);
     };
   }, [clearHideTimer, hide, scheduleHide, showForAnchor]);
 
@@ -419,6 +425,7 @@ export default function AccountHoverCard() {
       style={position}
       role="tooltip"
       data-no-account-hover
+      data-deck-column={state.columnKind ?? undefined}
       onPointerEnter={() => { overCardRef.current = true; clearHideTimer(); }}
       onPointerLeave={(e) => {
         overCardRef.current = false;
