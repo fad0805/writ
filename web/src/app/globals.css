@@ -6821,10 +6821,10 @@ input.deck-column-input {
 
 @media (min-width: 769px) {
   .layout-deck .main-content {
-    padding: 10px 12px;
+    padding: 0;
   }
 
   .deck-page {
-    height: calc(100vh - 20px);
+    height: 100vh;
   }
 }
