@@ -6534,8 +6534,9 @@ input[type="checkbox"] {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 4px;
+  height: 27.5px;
+  padding: 0 9px;
   background: var(--border);
   border-bottom: 1px solid var(--border-light);
   cursor: pointer;
@@ -6544,9 +6545,21 @@ input[type="checkbox"] {
 .deck-column-title {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
+  font-size: 0.88em;
   font-weight: 600;
+  line-height: 1;
+}
+
+.deck-column-title > .icon-wrap svg {
+  width: 13px;
+  height: 13px;
+}
+
+.deck-drag-handle svg {
+  width: 13px;
+  height: 13px;
 }
 
 .deck-column-count {
@@ -6557,8 +6570,19 @@ input[type="checkbox"] {
 
 .deck-column-actions {
   display: flex;
-  gap: 2px;
+  gap: 1px;
   margin-left: auto;
+}
+
+.deck-column-actions .action-btn {
+  padding: 1px 3px;
+  font-size: 0.77em;
+  line-height: 1;
+}
+
+.deck-column-actions .action-btn svg {
+  width: 13px;
+  height: 13px;
 }
 
 .deck-column-actions .action-btn:disabled {
@@ -6803,13 +6827,20 @@ input.deck-column-input {
   align-items: center;
   gap: 2px;
   max-width: 55%;
-  padding: 4px 6px;
+  padding: 1px 4px;
   color: var(--text-primary);
+  font-size: 0.92em;
   font-weight: 600;
+  line-height: 1;
   background: none;
   border: none;
   border-radius: 6px;
   cursor: pointer;
+}
+
+.deck-detail-back svg {
+  width: 13px;
+  height: 13px;
 }
 
 .deck-detail-back:hover {
@@ -6828,7 +6859,8 @@ input.deck-column-input {
   margin-left: auto;
   overflow: hidden;
   color: var(--text-muted);
-  font-size: 0.85em;
+  font-size: 0.92em;
+  line-height: 1;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
