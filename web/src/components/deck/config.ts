@@ -36,12 +36,7 @@ export interface DeckFrameBase {
   onRemove: () => void;
 }
 
-export const DEFAULT_COLUMNS: DeckColumnConfig[] = [
-  { kind: "home" },
-  { kind: "social" },
-  { kind: "local" },
-  { kind: "federated" },
-];
+export const DEFAULT_COLUMNS: DeckColumnConfig[] = [];
 export const STORAGE_KEY = "writ:deck:columns:v2";
 export const LEGACY_STORAGE_KEY = "writ:deck:columns:v1";
 export const PAGE_SIZE = 20;
