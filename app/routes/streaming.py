@@ -9,7 +9,8 @@ from app.core.auth import _decode_session_token
 from app.core.eventbus import add_queue, add_ws, remove_queue, remove_ws
 from app.core.mastodon_scopes import scope_allowed
 from app.db.database import get_session
-from app.models import MastodonAccessToken
+from app.models import MastodonAccessToken, Post
+from app.routes.mastodon_api._common import _status_json
 
 router = APIRouter()
 
@@ -49,10 +50,39 @@ async def sse_stream(request: Request):
     return StreamingResponse(event_gen(), media_type="text/event-stream")
 
 
+def _mastodon_stream_message(raw: str) -> str | None:
+    """Convert an internal new_post event into Mastodon WebSocket format."""
+    try:
+        event = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(event, dict) or event.get("event") != "new_post":
+        return None
+    data = event.get("data")
+    post_id = data.get("post_id") if isinstance(data, dict) else None
+    if not isinstance(post_id, int):
+        return None
+    with get_session() as db:
+        post = db.query(Post).filter_by(id=post_id).first()
+        if not post:
+            return None
+        status = _status_json(post, db)
+    if not status:
+        return None
+    return json.dumps(
+        {"event": "update", "payload": json.dumps(status, default=str)},
+        ensure_ascii=False,
+    )
+
+
 @router.websocket("/api/v1/streaming")
+@router.websocket("/api/v1/streaming/")
 async def websocket_stream(websocket: WebSocket):
     token = websocket.cookies.get("session")
     access_token = websocket.query_params.get("access_token", "")
+    auth_header = websocket.headers.get("authorization", "")
+    if not access_token and auth_header.startswith("Bearer "):
+        access_token = auth_header[7:]
     if not token and not access_token:
         await websocket.close(code=4001, reason="Unauthorized")
         return
@@ -70,8 +100,10 @@ async def websocket_stream(websocket: WebSocket):
     try:
         while True:
             try:
-                payload = await asyncio.wait_for(ws_q.get(), timeout=30)
-                await websocket.send_text(payload)
+                raw = await asyncio.wait_for(ws_q.get(), timeout=30)
+                message = _mastodon_stream_message(raw)
+                if message:
+                    await websocket.send_text(message)
             except TimeoutError:
                 await websocket.send_text(json.dumps({"event": "ping"}))
     except Exception:

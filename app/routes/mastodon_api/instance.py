@@ -94,7 +94,7 @@ def mastodon_instance(db: SASession = Depends(get_db)):
         "version": "4.3.0 (compatible; WRIT)",
         "languages": ["ko"],
         "urls": {
-            "streaming_api": f"wss://{DOMAIN}/api/v1/streaming",
+            "streaming_api": f"wss://{DOMAIN}",
         },
         "stats": {
             "user_count": user_count,
