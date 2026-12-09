@@ -6119,6 +6119,7 @@ input[type="checkbox"] {
   position: fixed;
   z-index: 1300;
   overflow: hidden auto;
+  overscroll-behavior: contain;
   color: var(--text-primary);
   background: var(--bg-secondary);
   border: 1px solid var(--border);

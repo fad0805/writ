@@ -382,6 +382,10 @@ export default function AccountHoverCard() {
       hide();
     };
     const onKeyDown = (e: KeyboardEvent) => { if (e.key === "Escape") hide(); };
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Node && cardRef.current?.contains(e.target)) return;
+      hide();
+    };
 
     document.addEventListener("pointerover", onPointerOver);
     document.addEventListener("pointerout", onPointerOut);
@@ -389,7 +393,7 @@ export default function AccountHoverCard() {
     document.addEventListener("focusout", onFocusOut);
     document.addEventListener("click", onClick);
     document.addEventListener("keydown", onKeyDown);
-    window.addEventListener("scroll", hide, true);
+    window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", hide);
     window.addEventListener("decknavigate", hide);
     return () => {
@@ -399,7 +403,7 @@ export default function AccountHoverCard() {
       document.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("click", onClick);
       document.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", hide);
       window.removeEventListener("decknavigate", hide);
     };
