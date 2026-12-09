@@ -89,7 +89,7 @@ export default React.memo(function MediaGallery({ media, sensitive, revealed, on
         </div>
       )}
       {sensitive && !revealed && (
-        <div onClick={(e) => { e.stopPropagation(); e.preventDefault(); onReveal(); }} style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 2, cursor: "pointer", color: "#fff", fontSize: 13, fontWeight: 600 }}>
+        <div onClick={(e) => { e.stopPropagation(); e.preventDefault(); onReveal(); }} style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 2, cursor: "pointer", color: "#fff", fontSize: 13, fontWeight: 600, background: "rgba(0,0,0,0.6)" }}>
           <span style={{ fontSize: 12, fontWeight: 600, textAlign: "center", lineHeight: 1.3 }}>클릭하여 표시</span>
         </div>
       )}
