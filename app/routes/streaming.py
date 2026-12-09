@@ -50,8 +50,8 @@ async def sse_stream(request: Request):
     return StreamingResponse(event_gen(), media_type="text/event-stream")
 
 
-def _mastodon_stream_message(raw: str) -> str | None:
-    """Convert an internal new_post event into Mastodon WebSocket format."""
+def _mastodon_status_payload(raw: str) -> dict | None:
+    """Return a Mastodon status for an internal new_post event, if visible."""
     try:
         event = json.loads(raw)
     except (TypeError, ValueError):
@@ -66,12 +66,104 @@ def _mastodon_stream_message(raw: str) -> str | None:
         post = db.query(Post).filter_by(id=post_id).first()
         if not post:
             return None
-        status = _status_json(post, db)
+        return _status_json(post, db)
+
+
+def _mastodon_stream_message(raw: str) -> str | None:
+    """Convert an internal new_post event into Mastodon WebSocket format."""
+    status = _mastodon_status_payload(raw)
     if not status:
         return None
     return json.dumps(
         {"event": "update", "payload": json.dumps(status, default=str)},
         ensure_ascii=False,
+    )
+
+
+def _mastodon_sse_message(raw: str) -> str | None:
+    """Convert an internal new_post event into Mastodon SSE format."""
+    status = _mastodon_status_payload(raw)
+    if not status:
+        return None
+    return f"event: update\ndata: {json.dumps(status, default=str, ensure_ascii=False)}\n\n"
+
+
+def _http_stream_authorized(request: Request) -> bool:
+    if _verify_session_cookie(request):
+        return True
+    access_token = request.query_params.get("access_token", "")
+    auth_header = request.headers.get("authorization", "")
+    if not access_token and auth_header.startswith("Bearer "):
+        access_token = auth_header[7:]
+    if not access_token:
+        return False
+    with get_session() as db:
+        mat = db.query(MastodonAccessToken).filter_by(access_token=access_token).first()
+        return bool(mat and mat.user_id is not None and scope_allowed(mat.scopes, "read"))
+
+
+@router.get("/api/v1/streaming")
+@router.get("/api/v1/streaming/")
+async def http_stream(request: Request):
+    # Mastodon clients use this endpoint for hostname discovery. Return a
+    # simple OK when no stream is requested instead of a 404.
+    if not request.query_params.get("stream"):
+        return PlainTextResponse("OK")
+    if not _http_stream_authorized(request):
+        return JSONResponse({"error": "The access token is invalid"}, status_code=401)
+    q: asyncio.Queue = asyncio.Queue(maxsize=50)
+    add_queue(q)
+
+    async def event_gen() -> AsyncGenerator[str, None]:
+        try:
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    raw = await asyncio.wait_for(q.get(), timeout=30)
+                except TimeoutError:
+                    yield ":keepalive\n\n"
+                    continue
+                message = _mastodon_sse_message(raw)
+                if message:
+                    yield message
+        finally:
+            remove_queue(q)
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.get("/api/v1/streaming/{stream:path}")
+async def http_stream_path(request: Request, stream: str):
+    if not _http_stream_authorized(request):
+        return JSONResponse({"error": "The access token is invalid"}, status_code=401)
+    q: asyncio.Queue = asyncio.Queue(maxsize=50)
+    add_queue(q)
+
+    async def event_gen() -> AsyncGenerator[str, None]:
+        try:
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    raw = await asyncio.wait_for(q.get(), timeout=30)
+                except TimeoutError:
+                    yield ":keepalive\n\n"
+                    continue
+                message = _mastodon_sse_message(raw)
+                if message:
+                    yield message
+        finally:
+            remove_queue(q)
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
