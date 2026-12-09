@@ -3,7 +3,7 @@ import json
 from collections.abc import AsyncGenerator
 
 from fastapi import APIRouter, Request, WebSocket
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 
 from app.core.auth import _decode_session_token
 from app.core.eventbus import add_queue, add_ws, remove_queue, remove_ws
@@ -12,6 +12,12 @@ from app.db.database import get_session
 from app.models import MastodonAccessToken
 
 router = APIRouter()
+
+
+@router.get("/api/v1/streaming/health")
+async def streaming_health():
+    """Mastodon streaming API health check."""
+    return PlainTextResponse("OK")
 
 
 def _verify_session_cookie(request: Request) -> bool:
