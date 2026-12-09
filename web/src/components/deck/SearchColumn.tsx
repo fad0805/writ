@@ -22,14 +22,18 @@ export default function SearchColumn({
   globalRefresh,
   selectedPostId,
   onOpenPost,
+  initialQuery = "",
+  onQueryChange,
 }: {
   frame: DeckFrameBase;
   globalRefresh: number;
   selectedPostId: number | null;
   onOpenPost?: (post: PostData) => void;
+  initialQuery?: string;
+  onQueryChange?: (query: string) => void;
 }) {
-  const [input, setInput] = useState("");
-  const [query, setQuery] = useState("");
+  const [input, setInput] = useState(initialQuery);
+  const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<SearchResults | null>(null);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
@@ -126,6 +130,7 @@ export default function SearchColumn({
     if (!next) return;
     setQuery(next);
     setReloadKey((k) => k + 1);
+    onQueryChange?.(next);
   };
 
   const totalResults = results

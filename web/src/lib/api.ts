@@ -337,7 +337,9 @@ export interface TagPageData {
 
 export interface DeckLayoutColumn {
   kind: string;
+  id?: string;
   tag?: string;
+  query?: string;
 }
 
 export interface NoticeData {

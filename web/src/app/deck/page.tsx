@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -14,10 +14,11 @@ import {
   type DeckFrameBase,
   DEFAULT_COLUMNS,
   STORAGE_KEY,
+  columnLabel,
+  createColumnId,
   isTimelineKind,
   loadColumns,
   normalizeColumns,
-  isColumnKind,
 } from "@/components/deck/config";
 import {
   buildDeckUrl,
@@ -54,22 +55,24 @@ export default function DeckPage() {
   const [columns, setColumns] = useState<DeckColumnConfig[]>(DEFAULT_COLUMNS);
   const [columnsLoaded, setColumnsLoaded] = useState(false);
   const [globalRefresh, setGlobalRefresh] = useState(0);
-  const [draggingKind, setDraggingKind] = useState<ColumnKind | null>(null);
+  const [draggingKind, setDraggingKind] = useState<string | null>(null);
   const [showControls, setShowControls] = useState(false);
-  const [selectedColumnKind, setSelectedColumnKind] = useState<ColumnKind | null>(null);
+  const [addKind, setAddKind] = useState<"search" | "tag" | null>(null);
+  const [addValue, setAddValue] = useState("");
+  const [selectedColumnKind, setSelectedColumnKind] = useState<string | null>(null);
   const [selectedPostId, setSelectedPostId] = useState<number | null>(null);
   const [details, setDetails] = useState<DeckDetailMap>({});
   const controlsRef = useRef<HTMLDivElement>(null);
   const deckRef = useRef<HTMLDivElement | null>(null);
-  const pendingScrollRef = useRef<ColumnKind | null>(null);
+  const pendingScrollRef = useRef<string | null>(null);
   const autoScrollRef = useRef<{ dir: number; raf: number } | null>(null);
   const saveTimerRef = useRef<number | null>(null);
   const detailsRef = useRef<DeckDetailMap>({});
-  const selectedColumnRef = useRef<ColumnKind | null>(null);
+  const selectedColumnRef = useRef<string | null>(null);
   const columnsRef = useRef<DeckColumnConfig[]>(DEFAULT_COLUMNS);
   const postNumberCache = useRef<Map<string, number>>(new Map());
   const mountedRef = useRef(true);
-  const navRef = useRef<{ openDetail: (kind: ColumnKind, target: DeckDetailTarget, opts?: OpenDetailOptions) => void; router: ReturnType<typeof useRouter> }>({
+  const navRef = useRef<{ openDetail: (kind: string, target: DeckDetailTarget, opts?: OpenDetailOptions) => void; router: ReturnType<typeof useRouter> }>({
     openDetail: () => {},
     router,
   });
@@ -95,7 +98,7 @@ export default function DeckPage() {
   }, [columns]);
 
   const updateDeckUrl = useCallback(
-    (next: DeckDetailMap, focus: ColumnKind | null, mode: "push" | "replace") => {
+    (next: DeckDetailMap, focus: string | null, mode: "push" | "replace") => {
       if (typeof window === "undefined") return;
       const url = buildDeckUrl(next, focus);
       if (`${window.location.pathname}${window.location.search}` === url) return;
@@ -107,8 +110,8 @@ export default function DeckPage() {
   );
 
   const openDetail = useCallback(
-    (kind: ColumnKind, target: DeckDetailTarget, opts: OpenDetailOptions = {}) => {
-      if (!columnsRef.current.some((column) => column.kind === kind)) return;
+    (kind: string, target: DeckDetailTarget, opts: OpenDetailOptions = {}) => {
+      if (!columnsRef.current.some((column) => column.id === kind)) return;
       const current = detailsRef.current;
       const existing = current[kind];
       if (opts.replace && existing && sameDetailTarget(existing.target, target)) return;
@@ -145,7 +148,7 @@ export default function DeckPage() {
   });
 
   const closeDetail = useCallback(
-    (kind: ColumnKind, mode: "replace" | "none" = "replace") => {
+    (kind: string, mode: "replace" | "none" = "replace") => {
       const current = detailsRef.current;
       const detail = current[kind];
       if (!detail) return;
@@ -165,7 +168,7 @@ export default function DeckPage() {
   );
 
   const updateDetailState = useCallback(
-    (kind: ColumnKind, updater: (detail: DeckDetailState) => DeckDetailState) => {
+    (kind: string, updater: (detail: DeckDetailState) => DeckDetailState) => {
       const current = detailsRef.current;
       const existing = current[kind];
       if (!existing) return;
@@ -177,7 +180,7 @@ export default function DeckPage() {
   );
 
   const setDetailFocus = useCallback(
-    (kind: ColumnKind, postId: number) => {
+    (kind: string, postId: number) => {
       updateDetailState(kind, (detail) => ({
         ...detail,
         focusedPostId: postId,
@@ -189,7 +192,7 @@ export default function DeckPage() {
   );
 
   const clearDetailFocus = useCallback(
-    (kind: ColumnKind) => {
+    (kind: string) => {
       const detail = detailsRef.current[kind];
       if (!detail) return;
       updateDetailState(kind, (current) =>
@@ -203,7 +206,7 @@ export default function DeckPage() {
   );
 
   const openPostInColumn = useCallback(
-    (kind: ColumnKind, post: PostData, replace = false) => {
+    (kind: string, post: PostData, replace = false) => {
       openDetail(
         kind,
         { type: "post", postId: post.boost_of_id || post.id },
@@ -216,7 +219,7 @@ export default function DeckPage() {
     [openDetail],
   );
 
-  const activateColumn = useCallback((kind: ColumnKind) => {
+  const activateColumn = useCallback((kind: string) => {
     if (selectedColumnRef.current === kind) return;
     selectedColumnRef.current = kind;
     setSelectedColumnKind(kind);
@@ -228,12 +231,21 @@ export default function DeckPage() {
     if (typeof window === "undefined") return;
     const apply = (search: string) => {
       const parsed = parseDeckDetails(search);
+      const allowed =
+        columnsRef.current.length > 0
+          ? new Set(columnsRef.current.map((column) => column.id))
+          : null;
+      if (allowed) {
+        for (const key of Object.keys(parsed.details)) {
+          if (!allowed.has(key)) delete parsed.details[key];
+        }
+      }
       detailsRef.current = parsed.details;
       setDetails(parsed.details);
       let focus = parsed.focus;
       if (!focus || !parsed.details[focus]) {
         focus =
-          (Object.keys(parsed.details) as ColumnKind[]).find(
+          (Object.keys(parsed.details) as string[]).find(
             (kind) => parsed.details[kind],
           ) ?? null;
       }
@@ -300,17 +312,19 @@ export default function DeckPage() {
       }
 
       const columnElement = element.closest<HTMLElement>("[data-column-kind]");
-      let kind = columnElement?.getAttribute("data-column-kind") as ColumnKind | null;
+      let kind = columnElement?.getAttribute("data-column-kind") as string | null;
       if (!kind) {
         const hoverCard = element.closest<HTMLElement>(".account-hover-card");
         const hoverKind = hoverCard?.getAttribute("data-deck-column");
-        if (isColumnKind(hoverKind)) kind = hoverKind;
+        if (hoverKind && columnsRef.current.some((column) => column.id === hoverKind)) {
+          kind = hoverKind;
+        }
         if (!kind && (hoverCard || element.closest(".layout-deck .sidebar"))) {
-          kind = selectedColumnRef.current ?? columnsRef.current[0]?.kind ?? null;
+          kind = selectedColumnRef.current ?? columnsRef.current[0]?.id ?? null;
         }
       }
       if (!kind) return;
-      if (!columnsRef.current.some((column) => column.kind === kind)) return;
+      if (!columnsRef.current.some((column) => column.id === kind)) return;
 
       const isDetail = !!detailsRef.current[kind];
       const card = element.closest<HTMLElement>(".post-card");
@@ -401,7 +415,7 @@ export default function DeckPage() {
     const handler = (event: KeyboardEvent) => {
       if (isShortcutBlocked(event)) return;
 
-      const getScope = (kind: ColumnKind) =>
+      const getScope = (kind: string) =>
         deckRef.current?.querySelector<HTMLElement>(
           `[data-column-slot="${kind}"]`,
         ) ??
@@ -409,7 +423,7 @@ export default function DeckPage() {
           `[data-column-kind="${kind}"]`,
         ) ??
         null;
-      const getScroller = (kind: ColumnKind) => {
+      const getScroller = (kind: string) => {
         const scope = getScope(kind);
         return (
           scope?.querySelector<HTMLElement>(".deck-column-detail-body") ??
@@ -417,7 +431,7 @@ export default function DeckPage() {
           null
         );
       };
-      const getCards = (kind: ColumnKind) => {
+      const getCards = (kind: string) => {
         const scroller = getScroller(kind);
         return scroller
           ? Array.from(
@@ -427,7 +441,7 @@ export default function DeckPage() {
       };
       const selectColumnAt = (index: number) => {
         if (index < 0 || index >= columns.length) return;
-        const kind = columns[index].kind;
+        const kind = columns[index].id;
         const detail = detailsRef.current[kind];
         selectedColumnRef.current = kind;
         setSelectedColumnKind(kind);
@@ -644,20 +658,20 @@ export default function DeckPage() {
     const applyColumns = (nextColumns: DeckColumnConfig[]) => {
       columnsRef.current = nextColumns;
       setColumns(nextColumns);
-      const kinds = new Set(nextColumns.map((column) => column.kind));
+      const keys = new Set(nextColumns.map((column) => column.id));
       const current = detailsRef.current;
       const pruned: DeckDetailMap = {};
       let changed = false;
-      for (const kind of Object.keys(current) as ColumnKind[]) {
-        const detail = current[kind];
-        if (detail && kinds.has(kind)) pruned[kind] = detail;
+      for (const key of Object.keys(current) as string[]) {
+        const detail = current[key];
+        if (detail && keys.has(key)) pruned[key] = detail;
         else changed = true;
       }
       if (changed) {
         detailsRef.current = pruned;
         setDetails(pruned);
         const focus =
-          selectedColumnRef.current && kinds.has(selectedColumnRef.current)
+          selectedColumnRef.current && keys.has(selectedColumnRef.current)
             ? selectedColumnRef.current
             : null;
         updateDeckUrl(pruned, focus, "replace");
@@ -735,58 +749,81 @@ export default function DeckPage() {
     }, 300);
   };
 
-  const toggleColumn = (kind: ColumnKind) => {
-    const exists = columns.some((c) => c.kind === kind);
-    const next = exists
-      ? columns.filter((c) => c.kind !== kind)
-      : [...columns, { kind }];
-    if (exists && selectedColumnKind === kind) {
+  const removeColumn = (id: string) => {
+    const next = columnsRef.current.filter((column) => column.id !== id);
+    if (selectedColumnRef.current === id) {
+      selectedColumnRef.current = null;
       setSelectedColumnKind(null);
       setSelectedPostId(null);
     }
-    if (exists) {
-      const current = detailsRef.current;
-      if (current[kind]) {
-        const nextDetails = { ...current };
-        delete nextDetails[kind];
-        detailsRef.current = nextDetails;
-        setDetails(nextDetails);
-        updateDeckUrl(
-          nextDetails,
-          selectedColumnRef.current === kind ? null : selectedColumnRef.current,
-          "replace",
-        );
-      }
+    const current = detailsRef.current;
+    if (current[id]) {
+      const nextDetails = { ...current };
+      delete nextDetails[id];
+      detailsRef.current = nextDetails;
+      setDetails(nextDetails);
+      updateDeckUrl(nextDetails, selectedColumnRef.current, "replace");
     }
     saveColumns(next);
   };
 
-  const moveColumn = (kind: ColumnKind, delta: number) => {
-    const index = columns.findIndex((c) => c.kind === kind);
+  const updateColumn = (id: string, patch: Partial<DeckColumnConfig>) => {
+    const next = columnsRef.current.map((column) =>
+      column.id === id ? { ...column, ...patch } : column,
+    );
+    saveColumns(next);
+  };
+
+  const addColumn = (kind: ColumnKind, value = "") => {
+    const column: DeckColumnConfig = { kind, id: createColumnId(kind) };
+    if (kind === "search") {
+      const query = value.trim();
+      if (!query) return;
+      column.query = query;
+    } else if (kind === "tag") {
+      const tag = value.trim().replace(/^#+/, "").toLowerCase();
+      if (!tag) return;
+      column.tag = tag;
+    }
+    saveColumns([...columnsRef.current, column]);
+    setAddKind(null);
+    setAddValue("");
+  };
+
+  const toggleColumn = (kind: ColumnKind) => {
+    if (kind === "search" || kind === "tag") {
+      setAddKind(kind);
+      setAddValue("");
+      return;
+    }
+    const existing = columnsRef.current.find((column) => column.kind === kind);
+    if (existing) {
+      removeColumn(existing.id);
+    } else {
+      addColumn(kind);
+    }
+  };
+
+  const moveColumn = (kind: string, delta: number) => {
+    const index = columnsRef.current.findIndex((column) => column.id === kind);
     const nextIndex = index + delta;
-    if (index < 0 || nextIndex < 0 || nextIndex >= columns.length) return;
-    const next = [...columns];
+    if (index < 0 || nextIndex < 0 || nextIndex >= columnsRef.current.length) return;
+    const next = [...columnsRef.current];
     [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
     pendingScrollRef.current = kind;
     saveColumns(next);
   };
 
-  const reorderColumn = (from: ColumnKind, to: ColumnKind) => {
+  const reorderColumn = (from: string, to: string) => {
     if (from === to) return;
-    const fromIndex = columns.findIndex((c) => c.kind === from);
-    const toIndex = columns.findIndex((c) => c.kind === to);
+    const fromIndex = columnsRef.current.findIndex((column) => column.id === from);
+    const toIndex = columnsRef.current.findIndex((column) => column.id === to);
     if (fromIndex < 0 || toIndex < 0) return;
-    const next = [...columns];
+    const next = [...columnsRef.current];
     const [moved] = next.splice(fromIndex, 1);
     next.splice(toIndex, 0, moved);
     pendingScrollRef.current = from;
     saveColumns(next);
-  };
-
-  const setTagForColumn = (tag: string) => {
-    saveColumns(
-      columns.map((c) => (c.kind === "tag" ? { ...c, tag } : c)),
-    );
   };
 
   return (
@@ -830,38 +867,37 @@ export default function DeckPage() {
         >
           {columns.map((config, index) => {
             const def = COLUMN_DEFS.find((d) => d.kind === config.kind)!;
+            const label = columnLabel(config);
             const frame: DeckFrameBase = {
-              kind: config.kind,
-              label: def.label,
+              kind: config.id,
+              label,
               icon: def.icon,
               draggingKind,
-              onDragStart: () => setDraggingKind(config.kind),
+              onDragStart: () => setDraggingKind(config.id),
               onDragEnd: () => setDraggingKind(null),
               onDropColumn: () => {
-                if (draggingKind && draggingKind !== config.kind) {
-                  reorderColumn(draggingKind, config.kind);
+                if (draggingKind && draggingKind !== config.id) {
+                  reorderColumn(draggingKind, config.id);
                 }
                 setDraggingKind(null);
               },
               canMoveLeft: index > 0,
               canMoveRight: index < columns.length - 1,
-              onMoveLeft: () => moveColumn(config.kind, -1),
-              onMoveRight: () => moveColumn(config.kind, 1),
-              onRemove: () => toggleColumn(config.kind),
+              onMoveLeft: () => moveColumn(config.id, -1),
+              onMoveRight: () => moveColumn(config.id, 1),
+              onRemove: () => removeColumn(config.id),
             };
-            const detail = details[config.kind];
-            const sourceLabel =
-              config.kind === "tag" && config.tag ? `#${config.tag}` : def.label;
+            const detail = details[config.id];
             const listSelectedPostId =
-              selectedColumnKind === config.kind && !detail ? selectedPostId : null;
+              selectedColumnKind === config.id && !detail ? selectedPostId : null;
             const openListPost = (post: PostData) =>
-              openPostInColumn(config.kind, post, false);
+              openPostInColumn(config.id, post, false);
 
             let columnNode;
             if (isTimelineKind(config.kind)) {
               columnNode = (
                 <TimelineColumn
-                  key={config.kind}
+                  key={config.id}
                   kind={config.kind}
                   frame={frame}
                   globalRefresh={globalRefresh}
@@ -873,7 +909,7 @@ export default function DeckPage() {
             } else if (config.kind === "bookmarks" || config.kind === "favorites") {
               columnNode = (
                 <ListingColumn
-                  key={config.kind}
+                  key={config.id}
                   kind={config.kind}
                   frame={frame}
                   globalRefresh={globalRefresh}
@@ -884,7 +920,7 @@ export default function DeckPage() {
             } else if (config.kind === "notifications") {
               columnNode = (
                 <NotificationsColumn
-                  key={config.kind}
+                  key={config.id}
                   frame={frame}
                   globalRefresh={globalRefresh}
                   selectedPostId={listSelectedPostId}
@@ -894,21 +930,23 @@ export default function DeckPage() {
             } else if (config.kind === "search") {
               columnNode = (
                 <SearchColumn
-                  key={config.kind}
+                  key={config.id}
                   frame={frame}
                   globalRefresh={globalRefresh}
                   selectedPostId={listSelectedPostId}
                   onOpenPost={openListPost}
+                  initialQuery={config.query ?? ""}
+                  onQueryChange={(query) => updateColumn(config.id, { query })}
                 />
               );
             } else {
               columnNode = (
                 <TagColumn
-                  key={`tag:${config.tag || ""}`}
+                  key={config.id}
                   tag={config.tag}
                   frame={frame}
                   globalRefresh={globalRefresh}
-                  onTagChange={setTagForColumn}
+                  onTagChange={(tag) => updateColumn(config.id, { tag })}
                   selectedPostId={listSelectedPostId}
                   onOpenPost={openListPost}
                 />
@@ -917,11 +955,11 @@ export default function DeckPage() {
 
             return (
               <div
-                key={config.kind}
+                key={config.id}
                 className="deck-column-slot"
-                data-column-slot={config.kind}
+                data-column-slot={config.id}
                 onPointerDownCapture={(event) => {
-                  if (event.button === 0) activateColumn(config.kind);
+                  if (event.button === 0) activateColumn(config.id);
                 }}
               >
                 <div
@@ -933,15 +971,15 @@ export default function DeckPage() {
                 {detail && (
                   <div className="deck-column-slot-detail">
                     <DeckDetailColumn
-                      kind={config.kind}
-                      sourceLabel={sourceLabel}
+                      kind={config.id}
+                      sourceLabel={label}
                       detail={detail}
-                      active={selectedColumnKind === config.kind}
-                      onBack={() => closeDetail(config.kind)}
+                      active={selectedColumnKind === config.id}
+                      onBack={() => closeDetail(config.id)}
                       onOpenPost={(post) =>
-                        openPostInColumn(config.kind, post, true)
+                        openPostInColumn(config.id, post, true)
                       }
-                      onClearFocus={() => clearDetailFocus(config.kind)}
+                      onClearFocus={() => clearDetailFocus(config.id)}
                     />
                   </div>
                 )}
@@ -967,21 +1005,78 @@ export default function DeckPage() {
               <div className="deck-controls-title">타임라인 칼럼</div>
               <div className="deck-controls-list">
                 {COLUMN_DEFS.map((def) => {
-                  const active = columns.some((c) => c.kind === def.kind);
+                  const count = columns.filter((c) => c.kind === def.kind).length;
+                  const addable = def.kind === "search" || def.kind === "tag";
+                  const active = !addable && count > 0;
                   return (
-                    <button
-                      key={def.kind}
-                      type="button"
-                      className={`btn btn-small ${active ? "btn-primary" : "btn-outline"}`}
-                      onClick={() => toggleColumn(def.kind)}
-                      title={active ? `${def.label} 칼럼 닫기` : `${def.label} 칼럼 열기`}
-                    >
-                      <Icon name={def.icon} size={14} />
-                      {def.label}
-                    </button>
+                    <Fragment key={def.kind}>
+                      {addable &&
+                        columns
+                          .filter((column) => column.kind === def.kind)
+                          .map((column) => (
+                            <button
+                              key={column.id}
+                              type="button"
+                              className="btn btn-small btn-primary deck-controls-column-btn"
+                              onClick={() => removeColumn(column.id)}
+                              title={`${columnLabel(column)} 칼럼 닫기`}
+                              aria-label={`${columnLabel(column)} 칼럼 닫기`}
+                            >
+                              <Icon name={def.icon} size={14} />
+                              {columnLabel(column)}
+                              <Icon name="x" size={12} />
+                            </button>
+                          ))}
+                      <button
+                        type="button"
+                        className={`btn btn-small ${active ? "btn-primary" : "btn-outline"}`}
+                        onClick={() => toggleColumn(def.kind)}
+                        title={
+                          addable
+                            ? `${def.label} 칼럼 추가`
+                            : active
+                              ? `${def.label} 칼럼 닫기`
+                              : `${def.label} 칼럼 열기`
+                        }
+                      >
+                        <Icon name={def.icon} size={14} />
+                        {def.label}
+                      </button>
+                    </Fragment>
                   );
                 })}
               </div>
+              {addKind && (
+                <form
+                  className="deck-controls-add"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    addColumn(addKind, addValue);
+                  }}
+                >
+                  <input
+                    autoFocus
+                    className="cw-input deck-controls-add-input"
+                    value={addValue}
+                    onChange={(event) => setAddValue(event.target.value)}
+                    placeholder={addKind === "search" ? "검색어" : "태그"}
+                    aria-label={addKind === "search" ? "검색어" : "태그"}
+                  />
+                  <button type="submit" className="btn btn-small btn-primary">
+                    추가
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-small btn-outline"
+                    onClick={() => {
+                      setAddKind(null);
+                      setAddValue("");
+                    }}
+                  >
+                    취소
+                  </button>
+                </form>
+              )}
               <button
                 type="button"
                 className="btn btn-small btn-outline"

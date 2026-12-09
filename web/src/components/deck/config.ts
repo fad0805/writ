@@ -18,14 +18,16 @@ export type ListingKind = "bookmarks" | "favorites";
 
 export interface DeckColumnConfig {
   kind: ColumnKind;
+  id: string;
   tag?: string;
+  query?: string;
 }
 
 export interface DeckFrameBase {
-  kind: ColumnKind;
+  kind: string;
   label: string;
   icon: string;
-  draggingKind: ColumnKind | null;
+  draggingKind: string | null;
   onDragStart: () => void;
   onDragEnd: () => void;
   onDropColumn: () => void;
@@ -49,27 +51,81 @@ export function isColumnKind(value: unknown): value is ColumnKind {
   return typeof value === "string" && COLUMN_DEFS.some((def) => def.kind === value);
 }
 
+let columnIdSeq = 0;
+
+export function createColumnId(kind: ColumnKind): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  columnIdSeq += 1;
+  return `${kind}-${Date.now().toString(36)}-${columnIdSeq.toString(36)}`;
+}
+
+export function columnLabel(config: DeckColumnConfig): string {
+  if (config.kind === "search") {
+    return config.query ? `검색: ${config.query}` : "검색";
+  }
+  if (config.kind === "tag") {
+    return config.tag ? `태그: #${config.tag}` : "태그";
+  }
+  return COLUMN_DEFS.find((def) => def.kind === config.kind)?.label ?? config.kind;
+}
+
+function normalizeTag(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value.trim().replace(/^#+/, "").toLowerCase();
+}
+
+function normalizeQuery(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value.trim();
+}
+
+function normalizeId(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value.trim().slice(0, 128);
+}
+
 export function normalizeColumns(raw: unknown): DeckColumnConfig[] {
   if (!Array.isArray(raw)) return [];
   const valid: DeckColumnConfig[] = [];
-  const seen = new Set<ColumnKind>();
+  const seen = new Set<string>();
   for (const item of raw) {
+    let kind: unknown;
+    let rawId: unknown;
+    let rawTag: unknown;
+    let rawQuery: unknown;
     if (typeof item === "string") {
-      if (isColumnKind(item) && !seen.has(item)) {
-        seen.add(item);
-        valid.push({ kind: item });
-      }
+      kind = item;
     } else if (item && typeof item === "object" && "kind" in item) {
-      const kind = (item as { kind: unknown }).kind;
-      if (!isColumnKind(kind) || seen.has(kind)) continue;
-      seen.add(kind);
-      const tagValue = (item as { tag?: unknown }).tag;
-      if (kind === "tag" && typeof tagValue === "string") {
-        const tag = tagValue.trim().replace(/^#+/, "").toLowerCase();
-        valid.push(tag ? { kind, tag } : { kind });
-      } else {
-        valid.push({ kind });
-      }
+      const record = item as {
+        kind?: unknown;
+        id?: unknown;
+        tag?: unknown;
+        query?: unknown;
+      };
+      kind = record.kind;
+      rawId = record.id;
+      rawTag = record.tag;
+      rawQuery = record.query;
+    } else {
+      continue;
+    }
+    if (!isColumnKind(kind)) continue;
+
+    let id = normalizeId(rawId);
+    if (!id) id = seen.has(kind) ? createColumnId(kind) : kind;
+    else if (seen.has(id)) id = createColumnId(kind);
+    seen.add(id);
+
+    if (kind === "tag") {
+      const tag = normalizeTag(rawTag);
+      valid.push(tag ? { kind, id, tag } : { kind, id });
+    } else if (kind === "search") {
+      const query = normalizeQuery(rawQuery);
+      valid.push(query ? { kind, id, query } : { kind, id });
+    } else {
+      valid.push({ kind, id });
     }
   }
   return valid;

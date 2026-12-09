@@ -1,5 +1,3 @@
-import { isColumnKind, type ColumnKind } from "./config";
-
 export type DeckDetailTarget =
   | { type: "post"; postId: number }
   | { type: "user"; username: string };
@@ -14,7 +12,7 @@ export interface DeckDetailState {
   focusActive: boolean;
 }
 
-export type DeckDetailMap = Partial<Record<ColumnKind, DeckDetailState>>;
+export type DeckDetailMap = Partial<Record<string, DeckDetailState>>;
 
 const DETAILS_PARAM = "details";
 const FOCUS_PARAM = "focus";
@@ -27,29 +25,36 @@ export function sameDetailTarget(a: DeckDetailTarget | null | undefined, b: Deck
 }
 
 export function serializeDeckDetails(details: DeckDetailMap): string {
-  return (Object.entries(details) as [ColumnKind, DeckDetailState | undefined][])
+  return (Object.entries(details) as [string, DeckDetailState | undefined][])
     .filter(([, detail]) => !!detail)
-    .map(([kind, detail]) => {
+    .map(([key, detail]) => {
       const target = detail!.target;
       const value = target.type === "post" ? `p:${target.postId}` : `u:${encodeURIComponent(target.username)}`;
-      return `${kind}:${value}`;
+      return `${encodeURIComponent(key)}:${value}`;
     })
     .join(",");
 }
 
-export function parseDeckDetails(search: string): { details: DeckDetailMap; focus: ColumnKind | null } {
+export function parseDeckDetails(search: string): { details: DeckDetailMap; focus: string | null } {
   const params = new URLSearchParams(search);
   const details: DeckDetailMap = {};
   const raw = params.get(DETAILS_PARAM);
   if (raw) {
     for (const part of raw.split(",")) {
-      const [kind, type, ...valueParts] = part.split(":");
-      if (!isColumnKind(kind)) continue;
+      const [rawKey, type, ...valueParts] = part.split(":");
+      if (!rawKey) continue;
+      let key = rawKey;
+      try {
+        key = decodeURIComponent(rawKey);
+      } catch {
+        // Keep the raw key when it is not valid percent encoding.
+      }
+      if (!key) continue;
       const value = valueParts.join(":");
       if (type === "p") {
         const postId = Number(value);
         if (!Number.isInteger(postId) || postId <= 0) continue;
-        details[kind] = {
+        details[key] = {
           target: { type: "post", postId },
           originPostId: postId,
           focusedPostId: postId,
@@ -62,7 +67,7 @@ export function parseDeckDetails(search: string): { details: DeckDetailMap; focu
         } catch {
           // Keep the raw value when it is not valid percent encoding.
         }
-        details[kind] = {
+        details[key] = {
           target: { type: "user", username },
           originPostId: null,
           focusedPostId: null,
@@ -72,11 +77,16 @@ export function parseDeckDetails(search: string): { details: DeckDetailMap; focu
     }
   }
   const focusValue = params.get(FOCUS_PARAM);
-  const focus = isColumnKind(focusValue) ? focusValue : null;
-  return { details, focus };
+  let focus = focusValue;
+  try {
+    focus = focusValue ? decodeURIComponent(focusValue) : null;
+  } catch {
+    // Keep the raw value when it is not valid percent encoding.
+  }
+  return { details, focus: focus || null };
 }
 
-export function buildDeckUrl(details: DeckDetailMap, focus: ColumnKind | null): string {
+export function buildDeckUrl(details: DeckDetailMap, focus: string | null): string {
   const serialized = serializeDeckDetails(details);
   const params = new URLSearchParams();
   if (serialized) {

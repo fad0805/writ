@@ -25,24 +25,43 @@ def _sanitize_columns(raw: object) -> list[dict]:
     if not isinstance(raw, list):
         raise HTTPException(status_code=400, detail="columns must be an array")
     columns: list[dict] = []
-    seen: set[str] = set()
+    seen_ids: set[str] = set()
     for item in raw:
         if isinstance(item, str):
             kind = item
+            raw_id = None
             tag = None
+            query = None
         elif isinstance(item, dict):
             kind = item.get("kind")
+            raw_id = item.get("id")
             tag = item.get("tag")
+            query = item.get("query")
         else:
             continue
-        if not isinstance(kind, str) or kind not in ALLOWED_KINDS or kind in seen:
+        if not isinstance(kind, str) or kind not in ALLOWED_KINDS:
             continue
-        seen.add(kind)
-        column = {"kind": kind}
+        column_id = raw_id.strip()[:128] if isinstance(raw_id, str) else ""
+        if column_id:
+            if column_id in seen_ids:
+                continue
+            seen_ids.add(column_id)
+            column = {"kind": kind, "id": column_id}
+        else:
+            # Legacy payloads without ids stay backwards-compatible and only
+            # allow one column per kind.
+            if kind in seen_ids:
+                continue
+            seen_ids.add(kind)
+            column = {"kind": kind}
         if kind == "tag" and isinstance(tag, str):
             tag_name = tag.strip().lstrip("#").lower()
             if tag_name:
                 column["tag"] = tag_name[:128]
+        elif kind == "search" and isinstance(query, str):
+            search_query = query.strip()
+            if search_query:
+                column["query"] = search_query[:128]
         columns.append(column)
         if len(columns) >= MAX_COLUMNS:
             break

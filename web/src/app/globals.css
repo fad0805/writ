@@ -6507,6 +6507,33 @@ input[type="checkbox"] {
   gap: 6px;
 }
 
+.deck-controls-add {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.deck-controls-add-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  margin-bottom: 0;
+  padding: 0 8px;
+  font-size: 0.85em;
+}
+
+.deck-controls-add .btn {
+  height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 0.85em;
+}
+
+.deck-controls-column-btn {
+  max-width: 100%;
+  padding-right: 8px;
+}
+
 .deck-columns {
   display: flex;
   flex: 1;

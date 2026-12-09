@@ -5,7 +5,6 @@ import Icon from "@/components/Icon";
 import PostDetailView from "@/components/post/PostDetailView";
 import ProfileView from "@/components/profile/ProfileView";
 import { ScrollRootContext } from "@/components/ScrollRootContext";
-import type { ColumnKind } from "./config";
 import type { DeckDetailState } from "./detail";
 
 export default function DeckDetailColumn({
@@ -17,7 +16,7 @@ export default function DeckDetailColumn({
   onOpenPost,
   onClearFocus,
 }: {
-  kind: ColumnKind;
+  kind: string;
   sourceLabel: string;
   detail: DeckDetailState;
   active: boolean;

@@ -48,7 +48,7 @@ describe("deck detail URL state", () => {
 
   it("ignores malformed entries", () => {
     const parsed = parseDeckDetails(
-      "?details=home:p:not-a-number,unknown:p:1,social:x:1,tag:u:",
+      "?details=home:p:not-a-number,social:x:1,tag:u:",
     );
     expect(parsed.details).toEqual({});
     expect(parsed.focus).toBeNull();
