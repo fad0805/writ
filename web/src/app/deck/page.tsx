@@ -1,6 +1,5 @@
 "use client";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { api, type PostData } from "@/lib/api";
@@ -643,6 +642,11 @@ export default function DeckPage() {
 
   useEffect(() => () => stopAutoScroll(), [stopAutoScroll]);
   const redirectToSingle = !authLoading && !!user && (!user.deck_mode || isDesktop === false);
+  const redirectToHome = !authLoading && !user;
+
+  useEffect(() => {
+    if (redirectToHome) router.replace("/");
+  }, [redirectToHome, router]);
 
   useEffect(() => {
     if (redirectToSingle) router.replace("/timeline/home");
@@ -832,12 +836,7 @@ export default function DeckPage() {
         <p className="empty-state">단일 칼럼으로 전환 중...</p>
       ) : authLoading ? (
         <p className="empty-state">로딩 중...</p>
-      ) : !user ? (
-        <div className="empty-state deck-login">
-          <p>덱 모드를 사용하려면 로그인이 필요합니다.</p>
-          <Link href="/login" className="btn btn-primary">로그인</Link>
-        </div>
-      ) : columns.length === 0 ? (
+      ) : !user ? null : columns.length === 0 ? (
         <p className="empty-state">설정 버튼에서 칼럼을 추가하세요.</p>
       ) : (
         <div
