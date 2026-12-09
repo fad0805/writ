@@ -1,11 +1,10 @@
 "use client";
 import { useParams, useRouter } from "next/navigation";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { api, PostData, User, accountSnapshot, ReplyContext } from "@/lib/api";
+import { api, PostData, User, accountSnapshot } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import PostCard from "@/components/PostCard";
 import PostForm from "@/components/PostForm";
-import ReplyModal from "@/components/ReplyModal";
 import InfiniteScroll from "@/components/InfiniteScroll";
 import StreamStatusBanner from "@/components/StreamStatusBanner";
 import { trackStream, untrackStream } from "@/lib/streamStatus";
@@ -142,15 +141,7 @@ export default function TimelinePage() {
   const saveTimer = useRef<number | null>(null);
 
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [replyPost, setReplyPost] = useState<PostData | null>(null);
   const [showComposer, setShowComposer] = useState(false);
-  const [rewriteContent, setRewriteContent] = useState<string | null>(null);
-  const [rewriteVisibility, setRewriteVisibility] = useState<string | undefined>(undefined);
-  const [rewriteSummary, setRewriteSummary] = useState<string | undefined>(undefined);
-  const [rewriteInitialContent, setRewriteInitialContent] = useState<string | undefined>(undefined);
-  const [rewriteInitialSummary, setRewriteInitialSummary] = useState<string | undefined>(undefined);
-  const [rewriteMedia, setRewriteMedia] = useState<{ url: string; type: string; alt?: string }[]>([]);
-  const [rewriteInitialMedia, setRewriteInitialMedia] = useState<{ url: string; type: string; alt?: string }[]>([]);
   const [composerCollapsed, setComposerCollapsed] = useState(
     () => storageGet("writ:timeline-composer-collapsed") === "1"
   );
@@ -483,41 +474,6 @@ export default function TimelinePage() {
     if (newPost) addOrUpdatePost(newPost);
   }, [addOrUpdatePost]);
 
-  const handleRewrite = useCallback((
-    content: string,
-    visibility: string,
-    summary: string,
-    replyTo?: ReplyContext | null,
-    media?: { url: string; type: string; alt?: string }[],
-  ) => {
-    if (replyTo) {
-      setRewriteInitialContent(content);
-      setRewriteInitialSummary(summary);
-      setRewriteInitialMedia(media || []);
-      setReplyPost({
-        id: replyTo.id,
-        number: replyTo.number,
-        content: replyTo.content,
-        author: replyTo.author,
-        visibility: replyTo.visibility,
-        summary: "",
-        created_at: null,
-        ap_id: "",
-        likes_count: 0, boosts_count: 0, replies_count: 0,
-        liked: false, boosted: false, bookmarked: false, is_mine: false,
-        reply_context: null,
-        is_deleted: false,
-      });
-    } else {
-      setComposerCollapsed(false);
-      setRewriteContent(content);
-      setRewriteVisibility(visibility);
-      setRewriteSummary(summary);
-      setRewriteMedia(media || []);
-      setShowComposer(true);
-    }
-  }, []);
-
   useEffect(() => {
     storageSet("writ:timeline-composer-collapsed", composerCollapsed ? "1" : "0");
   }, [composerCollapsed]);
@@ -672,7 +628,11 @@ export default function TimelinePage() {
           });
           return;
         }
-        if (e.key === "r") { e.preventDefault(); api.getPost(targetId).then((d) => setReplyPost(d)).catch(console.error); return; }
+        if (e.key === "r") {
+          e.preventDefault();
+          window.dispatchEvent(new CustomEvent("writ:reply-post", { detail: { postId: sp.id } }));
+          return;
+        }
         if (e.key === "Enter") { e.preventDefault(); router.push(sp.boost_of_id ? `/post/${sp.boost_of_id}` : sp.number ? `/@${sp.author.username}/${sp.number}` : `/post/${sp.id}`); return; }
         if (e.key === "x") {
           e.preventDefault();
@@ -789,18 +749,9 @@ export default function TimelinePage() {
       {!composerCollapsed && (
         <div className="post-form post-form-desktop">
           <PostForm
-            key={rewriteContent !== null ? rewriteContent : "main"}
             onDone={(newPost) => {
               if (newPost) addOrUpdatePost(newPost);
-              setRewriteContent(null);
-              setRewriteVisibility(undefined);
-              setRewriteSummary(undefined);
-              setRewriteMedia([]);
             }}
-            initialContent={rewriteContent ?? undefined}
-            initialVisibility={rewriteVisibility}
-            initialSummary={rewriteSummary}
-            initialMedia={rewriteMedia}
           />
         </div>
       )}
@@ -850,7 +801,6 @@ export default function TimelinePage() {
                     onDelete={handleDelete}
                     onUpdate={handleUpdate}
                     onReply={handleReply}
-                    onRewrite={handleRewrite}
                     selected={i === selectedIdx}
                   />
                 </div>
@@ -859,48 +809,23 @@ export default function TimelinePage() {
           </InfiniteScroll>
         )}
       </div>
-      {replyPost && (
-        <ReplyModal
-          post={replyPost}
-          onClose={() => { setReplyPost(null); setRewriteInitialContent(undefined); setRewriteInitialSummary(undefined); setRewriteInitialMedia([]); }}
-          initialContent={rewriteInitialContent}
-          initialSummary={rewriteInitialSummary}
-          initialMedia={rewriteInitialMedia}
-          onDone={(newPost) => {
-            setReplyPost(null);
-            setRewriteInitialContent(undefined);
-            setRewriteInitialSummary(undefined);
-            setRewriteInitialMedia([]);
-            if (newPost) addOrUpdatePost(newPost);
-          }}
-        />
-      )}
       <button className="mobile-fab" onClick={() => setShowComposer(true)}>
         <Icon name="pen_solid" size={22} />
       </button>
       {showComposer && (
-        <div className="mobile-composer-overlay" onClick={() => { setShowComposer(false); setRewriteContent(null); setRewriteVisibility(undefined); setRewriteSummary(undefined); setRewriteMedia([]); }}>
+        <div className="mobile-composer-overlay" onClick={() => setShowComposer(false)}>
           <div className="mobile-composer-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="mobile-composer-header">
               <span>글쓰기</span>
-              <button className="mobile-composer-close" onClick={() => { setShowComposer(false); setRewriteContent(null); setRewriteVisibility(undefined); setRewriteSummary(undefined); setRewriteMedia([]); }}>
+              <button className="mobile-composer-close" onClick={() => setShowComposer(false)}>
                 <Icon name="x" size={18} />
               </button>
             </div>
             <PostForm
-              key={rewriteContent !== null ? rewriteContent : "mobile"}
               onDone={(newPost) => {
                 if (newPost) addOrUpdatePost(newPost);
                 setShowComposer(false);
-                setRewriteContent(null);
-                setRewriteVisibility(undefined);
-                setRewriteSummary(undefined);
-                setRewriteMedia([]);
               }}
-              initialContent={rewriteContent ?? undefined}
-              initialVisibility={rewriteVisibility}
-              initialSummary={rewriteSummary}
-              initialMedia={rewriteMedia}
             />
           </div>
         </div>

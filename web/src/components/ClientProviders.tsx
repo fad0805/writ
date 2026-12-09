@@ -10,6 +10,7 @@ import CsrfInit from "@/components/CsrfInit";
 import ScrollRestoration from "@/components/ScrollRestoration";
 import AccountHoverCard from "@/components/AccountHoverCard";
 import ComposerPreloader from "@/components/ComposerPreloader";
+import { RewriteProvider } from "@/components/RewriteProvider";
 import { storageGet, storageSet } from "@/lib/storage";
 
 const DECK_SIDEBAR_KEY = "writ:deck-sidebar-collapsed";
@@ -44,25 +45,27 @@ export default function ClientProviders({ children }: { children: React.ReactNod
   const deckCollapsed = isDeck && deckSidebarCollapsed;
 
   return (
-    <div
-      className={`layout${isDeck ? " layout-deck" : ""}${deckCollapsed ? " layout-deck-collapsed" : ""}`}
-      id="app-layout"
-    >
-      <Sidebar
-        deckCollapsed={deckCollapsed}
-        onToggleDeckCollapse={isDeck ? toggleDeckSidebar : undefined}
-      />
-      <main className={`main-content${padded ? " main-content-padded" : ""}`}>{children}</main>
-      {!isDeck && <RightSidebar />}
-      <MobileNav />
-      <KeyboardShortcuts />
-      <ComposerPreloader />
-      <ScrollRestoration />
-      <NotifSound />
-      <AnnouncementToast />
-      <DeactivatedRedirect />
-      <CsrfInit />
-      <AccountHoverCard />
-    </div>
+    <RewriteProvider>
+      <div
+        className={`layout${isDeck ? " layout-deck" : ""}${deckCollapsed ? " layout-deck-collapsed" : ""}`}
+        id="app-layout"
+      >
+        <Sidebar
+          deckCollapsed={deckCollapsed}
+          onToggleDeckCollapse={isDeck ? toggleDeckSidebar : undefined}
+        />
+        <main className={`main-content${padded ? " main-content-padded" : ""}`}>{children}</main>
+        {!isDeck && <RightSidebar />}
+        <MobileNav />
+        <KeyboardShortcuts />
+        <ComposerPreloader />
+        <ScrollRestoration />
+        <NotifSound />
+        <AnnouncementToast />
+        <DeactivatedRedirect />
+        <CsrfInit />
+        <AccountHoverCard />
+      </div>
+    </RewriteProvider>
   );
 }

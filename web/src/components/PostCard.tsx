@@ -1,5 +1,5 @@
 "use client";
-import { PostData, User, ReplyContext, api } from "@/lib/api";
+import { PostData, User, api } from "@/lib/api";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
@@ -20,6 +20,7 @@ import PollBox from "./PollBox";
 import QuotedCard, { QuotedSeries, QuotedEpisode } from "./QuotedCard";
 import ReactionsRow from "./ReactionsRow";
 import PostActions from "./PostActions";
+import { useRewrite } from "./RewriteProvider";
 import dynamic from "next/dynamic";
 
 const MediaViewer = dynamic(() => import("./MediaViewer"), { ssr: false });
@@ -30,9 +31,10 @@ const RewriteModal = dynamic(() => import("./RewriteModal"), { ssr: false });
 
 const EMPTY_REACTION_EMOJIS: Record<string, string> = {};
 
-const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onReply, onRewrite, current, hideContext, selected, readonly, mentionBy }: { post: PostData; onUpdate?: (post: PostData, updated?: PostData) => void; onDelete?: (post: PostData) => void; onReply?: (newPost?: PostData) => void; onRewrite?: (content: string, visibility: string, summary: string, replyTo?: ReplyContext | null, media?: { url: string; type: string; alt?: string }[]) => void; current?: boolean; hideContext?: boolean; selected?: boolean; readonly?: boolean; mentionBy?: User | null }) {
+const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onReply, current, hideContext, selected, readonly, mentionBy }: { post: PostData; onUpdate?: (post: PostData, updated?: PostData) => void; onDelete?: (post: PostData) => void; onReply?: (newPost?: PostData) => void; current?: boolean; hideContext?: boolean; selected?: boolean; readonly?: boolean; mentionBy?: User | null }) {
   const router = useRouter();
   const { user: currentUser } = useAuth();
+  const rewrite = useRewrite();
   const [showReply, setShowReply] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
   const [showEdits, setShowEdits] = useState(false);
@@ -415,8 +417,23 @@ const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onRepl
     }
     if (onDelete) onDelete(post);
     else if (onUpdate) onUpdate(post);
-    if (onRewrite) onRewrite(stripped, post.visibility, post.summary || "", post.reply_context, media);
-    else { setRewriteContent(stripped); setRewriteSummary(post.summary || ""); setRewriteMedia(media); setShowRewrite(true); }
+    // 삭제 직후 이 카드가 언마운트되므로 모달은 목록 바깥(레이아웃)에서 띄운다.
+    if (rewrite) {
+      rewrite.openRewrite({
+        post,
+        initialContent: stripped,
+        initialSummary: post.summary || "",
+        initialMedia: media,
+        onDone: (newPost) => {
+          if (newPost && post.reply_context) onReply?.(newPost);
+        },
+      });
+    } else {
+      setRewriteContent(stripped);
+      setRewriteSummary(post.summary || "");
+      setRewriteMedia(media);
+      setShowRewrite(true);
+    }
   };
 
   const closeRewrite = () => {
@@ -534,7 +551,7 @@ const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onRepl
         />
       )}
       {!readonly && showRewrite && (
-        <RewriteModal post={post} initialContent={rewriteContent ?? undefined} initialSummary={rewriteSummary} initialVisibility={post.visibility} initialMedia={rewriteMedia} onClose={closeRewrite} onDone={() => { if (onUpdate) onUpdate(post); }} />
+        <RewriteModal post={post} initialContent={rewriteContent ?? undefined} initialSummary={rewriteSummary} initialVisibility={post.visibility} initialMedia={rewriteMedia} onClose={closeRewrite} onDone={(newPost) => { if (newPost && post.reply_context) onReply?.(newPost); else if (onUpdate) onUpdate(post); }} />
       )}
     </>
   );
