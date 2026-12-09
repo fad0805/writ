@@ -15,10 +15,9 @@ def test_instance_advertises_streaming_base_url(client):
     assert not streaming.endswith("/api/v1/streaming")
 
 
-def test_streaming_base_discovery_returns_ok(client):
+def test_streaming_base_requires_auth(client):
     r = client.get("/api/v1/streaming")
-    assert r.status_code == 200
-    assert r.text == "OK"
+    assert r.status_code == 401
 
 
 def test_streaming_path_requires_auth(client):

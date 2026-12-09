@@ -105,10 +105,6 @@ def _http_stream_authorized(request: Request) -> bool:
 @router.get("/api/v1/streaming")
 @router.get("/api/v1/streaming/")
 async def http_stream(request: Request):
-    # Mastodon clients use this endpoint for hostname discovery. Return a
-    # simple OK when no stream is requested instead of a 404.
-    if not request.query_params.get("stream"):
-        return PlainTextResponse("OK")
     if not _http_stream_authorized(request):
         return JSONResponse({"error": "The access token is invalid"}, status_code=401)
     q: asyncio.Queue = asyncio.Queue(maxsize=50)
@@ -116,6 +112,7 @@ async def http_stream(request: Request):
 
     async def event_gen() -> AsyncGenerator[str, None]:
         try:
+            yield ":ok\n\n"
             while True:
                 if await request.is_disconnected():
                     break
@@ -146,6 +143,7 @@ async def http_stream_path(request: Request, stream: str):
 
     async def event_gen() -> AsyncGenerator[str, None]:
         try:
+            yield ":ok\n\n"
             while True:
                 if await request.is_disconnected():
                     break
