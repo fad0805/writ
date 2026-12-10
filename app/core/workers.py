@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from sqlalchemy import or_
 
-from app.config.settings import AUTO_DELETE_INTERVAL_SECONDS, ORPHAN_MEDIA_MIN_AGE_DAYS, SECRET_KEY
+from app.config.settings import AUTO_DELETE_INTERVAL_SECONDS, BASE_URL, ORPHAN_MEDIA_MIN_AGE_DAYS, SECRET_KEY
 from app.core.activitypub import (
     _cleanup_remote_data,
     _deliver_sync_with_error,
@@ -26,6 +26,7 @@ from app.models import (
     Boost,
     Like,
     Notification,
+    Novel,
     PendingDelivery,
     Post,
     User,
@@ -67,12 +68,19 @@ def delivery_worker():
                         item.status = "failed"
                         item.last_error = "Sender not found"
                         continue
+                    actor_uri = item.actor_uri or sender.actor_uri()
+                    private_key = sender.private_key
+                    if actor_uri != sender.actor_uri() and actor_uri.startswith(f"{BASE_URL}/series/"):
+                        uuid = actor_uri[len(f"{BASE_URL}/series/"):].split("/", 1)[0]
+                        novel = s.query(Novel).filter_by(uuid=uuid).first()
+                        if novel and novel.private_key:
+                            private_key = novel.private_key
                     items.append({
                         "id": item.id,
                         "inbox_url": item.inbox_url,
                         "activity_json": item.activity_json,
-                        "private_key": sender.private_key,
-                        "actor_uri": sender.actor_uri(),
+                        "private_key": private_key,
+                        "actor_uri": actor_uri,
                     })
                 s.commit()
 

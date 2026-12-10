@@ -8,9 +8,9 @@ Mastodon/Misskey 같은 Note 기반 서버에는 기존 홍보 Note만 전달하
 import re
 from typing import Any
 
-from app.config.settings import BASE_URL
+from app.config.settings import BASE_URL, SECRET_KEY
 from app.utils.ap_context import WRIT_CONTEXT
-from app.utils.crypto import generate_keypair
+from app.utils.crypto import encrypt_key, generate_keypair
 from app.utils.to_ap_serializer import _ap_datetime
 
 AS_CONTEXT = "https://www.w3.org/ns/activitystreams"
@@ -84,7 +84,7 @@ def ensure_series_keypair(novel, session) -> None:
     if getattr(novel, "private_key", None) and getattr(novel, "public_key", None):
         return
     private_key, public_key = generate_keypair()
-    novel.private_key = private_key
+    novel.private_key = encrypt_key(private_key, SECRET_KEY)
     novel.public_key = public_key
     session.add(novel)
 

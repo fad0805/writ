@@ -139,7 +139,16 @@ def _deliver_sync(inbox_url: str, body: bytes, headers: dict) -> bool:
     return ok
 
 
-def _post_to_inbox(inbox_url: str, activity: dict, sender: User):
+def _post_to_inbox(
+    inbox_url: str,
+    activity: dict,
+    sender: User | None = None,
+    *,
+    private_key: str | None = None,
+    actor_uri: str | None = None,
+    key_id: str | None = None,
+    sender_id: int | None = None,
+):
     if not validate_url(inbox_url):
         return
     body = json.dumps(activity, ensure_ascii=True, sort_keys=True).encode("utf-8")
@@ -160,9 +169,17 @@ def _post_to_inbox(inbox_url: str, activity: dict, sender: User):
     )
     logger.debug("outbound signed string: %r", signed_string)
 
-    signature = sign_string(signed_string, get_private_key(sender, SECRET_KEY))
+    if private_key is None:
+        if sender is None:
+            raise ValueError("private_key or sender is required")
+        private_key = get_private_key(sender, SECRET_KEY)
+    signing_actor = actor_uri or (sender.actor_uri() if sender else "")
+    if not signing_actor:
+        raise ValueError("actor_uri or sender is required")
+    signing_key_id = key_id or f"{signing_actor}#main-key"
+    signature = sign_string(signed_string, private_key)
     signature_header = (
-        f'keyId="{sender.actor_uri()}#main-key",'
+        f'keyId="{signing_key_id}",'
         f'algorithm="rsa-sha256",'
         f'headers="(request-target) host date digest",'
         f'signature="{signature}"'
@@ -180,27 +197,53 @@ def _post_to_inbox(inbox_url: str, activity: dict, sender: User):
     if _deliver_sync(inbox_url, body, headers):
         return
 
+    if sender is None and sender_id is None:
+        logger.error("Delivery failed and no sender is available for retry queue: %s", inbox_url)
+        return
+
     # Queue for background retry if immediate delivery fails
     with get_session() as session:
         session.add(PendingDelivery(
             inbox_url=inbox_url,
             activity_json=json.dumps(activity, ensure_ascii=True, sort_keys=True),
-            sender_id=sender.id,
+            sender_id=sender_id if sender_id is not None else sender.id,
+            actor_uri=signing_actor,
             status="pending",
         ))
         session.commit()
 
 
-def _post_to_inboxes(inbox_urls, activity: dict, user: User, max_workers: int = 10):
+def _post_to_inboxes(
+    inbox_urls,
+    activity: dict,
+    user: User | None = None,
+    max_workers: int = 10,
+    *,
+    private_key: str | None = None,
+    actor_uri: str | None = None,
+    key_id: str | None = None,
+    sender_id: int | None = None,
+):
     """Deliver an activity to multiple inboxes in parallel."""
     inboxes = [u for u in dict.fromkeys(inbox_urls) if validate_url(u)]
     if not inboxes:
         return
     if len(inboxes) == 1:
-        _post_to_inbox(inboxes[0], activity, user)
+        _post_to_inbox(
+            inboxes[0], activity, user,
+            private_key=private_key, actor_uri=actor_uri, key_id=key_id,
+            sender_id=sender_id,
+        )
         return
     with ThreadPoolExecutor(max_workers=min(max_workers, len(inboxes))) as executor:
-        futures = {executor.submit(_post_to_inbox, inbox, activity, user): inbox for inbox in inboxes}
+        futures = {
+            executor.submit(
+                _post_to_inbox, inbox, activity, user,
+                private_key=private_key, actor_uri=actor_uri, key_id=key_id,
+                sender_id=sender_id,
+            ): inbox
+            for inbox in inboxes
+        }
         for future, inbox in futures.items():
             try:
                 future.result()
@@ -229,12 +272,12 @@ def send_to_shared_inbox(user: User, activity: dict):
     _post_to_inboxes(inboxes, activity, user)
 
 
-def broadcast_to_followers(user: User, activity: dict):
+def _remote_follower_inboxes(user_id: int) -> set[str]:
     with get_session() as session:
         followers = session.query(Follow).options(
             selectinload(Follow.follower)
         ).filter(
-            Follow.following_id == user.id,
+            Follow.following_id == user_id,
             Follow.follower.has(is_remote=True),
         ).all()
 
@@ -249,7 +292,31 @@ def broadcast_to_followers(user: User, activity: dict):
             if not federation_allowed(domain):
                 continue
             inboxes.add(inbox)
-    _post_to_inboxes(inboxes, activity, user)
+    return inboxes
+
+
+def broadcast_to_followers(user: User, activity: dict):
+    _post_to_inboxes(_remote_follower_inboxes(user.id), activity, user)
+
+
+def broadcast_to_followers_as(
+    user_id: int,
+    activity: dict,
+    *,
+    private_key: str,
+    actor_uri: str,
+    key_id: str | None = None,
+):
+    """작성자 팔로워에게 시리즈 액터 등 다른 액터 명의로 전달한다."""
+    _post_to_inboxes(
+        _remote_follower_inboxes(user_id),
+        activity,
+        None,
+        private_key=private_key,
+        actor_uri=actor_uri,
+        key_id=key_id,
+        sender_id=user_id,
+    )
 
 
 def _author_inbox(post: Post) -> str | None:

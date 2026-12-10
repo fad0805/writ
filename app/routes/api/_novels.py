@@ -13,6 +13,13 @@ from app.utils.image import guard_image
 guard_image()
 
 from app.core.auth import get_current_user, require_active_auth, require_auth
+from app.core.feed.series import (
+    broadcast_series_create,
+    broadcast_series_delete,
+    broadcast_series_update,
+    prepare_series_delete,
+    spawn_prepared,
+)
 from app.db.database import get_session
 from app.models import Episode, Novel, Post, SeriesFollow, SeriesNotice, Tag, User, novel_tags
 from app.routes.api._episode_serializer import EPISODE_SUMMARY_COLUMNS, _episode_json
@@ -309,6 +316,8 @@ def api_create_novel(request: Request, title: str = Form(...), description: str 
         _sync_tags(novel, s)
         nid = novel.id
         s.commit()
+    if visibility != "private":
+        broadcast_series_create(user.id, nid)
     return {"ok": True, "novel_id": nid}
 
 
@@ -489,18 +498,25 @@ def api_edit_novel(request: Request, novel_id: int, title: str = Form(...), desc
         s.flush()
         _sync_tags(novel, s)
         s.commit()
+    if visibility == "private":
+        broadcast_series_delete(user.id, novel_id)
+    else:
+        broadcast_series_update(user.id, novel_id)
     return {"ok": True}
 
 
 @novels_router.post("/series/{novel_id}/delete")
 def api_delete_novel(request: Request, novel_id: int):
     user = require_active_auth(request)
+    prepared = None
     with get_session() as s:
         novel = s.query(Novel).filter_by(id=novel_id, author_id=user.id).first()
         if not novel:
             raise HTTPException(status_code=404, detail="Novel not found")
+        prepared = prepare_series_delete(s, novel)
         s.query(Post).filter(Post.novel_id == novel.id).update({Post.novel_id: None})
         s.query(Episode).filter(Episode.novel_id == novel.id).update({Episode.novel_id: None})
         s.delete(novel)
         s.commit()
+    spawn_prepared(user.id, prepared)
     return {"ok": True}

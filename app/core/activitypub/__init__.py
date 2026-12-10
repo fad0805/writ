@@ -81,6 +81,7 @@ from app.core.activitypub._outbound import (
     _send_reject,
     _undo_like_activity,
     broadcast_to_followers,
+    broadcast_to_followers_as,
     send_to_shared_inbox,
 )
 from app.core.activitypub._signature import (

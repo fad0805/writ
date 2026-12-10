@@ -818,6 +818,8 @@ class PendingDelivery(Base):
     inbox_url = Column(String(512), nullable=False)
     activity_json = Column(Text, nullable=False)
     sender_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    # 시리즈 액터처럼 실제 서명 액터가 sender와 다를 때 사용한다.
+    actor_uri = Column(String(1024), default="")
     status = Column(String(16), default="pending")  # pending, failed
     attempts = Column(Integer, default=0)
     last_error = Column(Text, default="")
