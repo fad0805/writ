@@ -377,12 +377,13 @@ def handle_series_follow(activity: dict, series_id: int) -> tuple[int, str]:
         ).first()
         if not series or series.visibility == "private":
             return (404, "Series not found")
+        author = series.author
         ensure_series_keypair(series, session)
         session.commit()
         session.refresh(series)
         private_key = get_private_key(series, SECRET_KEY)
 
-    follower = _resolve_actor(actor_url)
+    follower = _resolve_actor(actor_url, sign_as=author)
     if not follower:
         return (404, "Follower not found")
     follower_inbox = follower.shared_inbox_url or follower.inbox_url
@@ -391,7 +392,9 @@ def handle_series_follow(activity: dict, series_id: int) -> tuple[int, str]:
         return (400, "Follower has no inbox")
 
     with get_session() as session:
-        series = session.query(Novel).get(series_id)
+        follower_user = session.query(User).get(follower_id)
+        if follower_user and not follower_user.supports_series:
+            follower_user.supports_series = True
         existing = session.query(SeriesFollow).filter_by(
             user_id=follower_id,
             novel_id=series_id,
@@ -407,6 +410,8 @@ def handle_series_follow(activity: dict, series_id: int) -> tuple[int, str]:
         elif not existing.accepted:
             existing.accepted = True
             existing.ap_activity_id = activity_id
+            session.commit()
+        else:
             session.commit()
 
     with get_session() as session:

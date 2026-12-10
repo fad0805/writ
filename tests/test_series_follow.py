@@ -4,8 +4,9 @@ import app.core.activitypub._inbound_series as inbound_series
 import app.routes.api._novels as novels_module
 from app.core.activitypub._inbound_follow import _handle_follow
 from app.core.activitypub._inbound_interactions import _handle_undo
+from app.core.activitypub._outbound import _remote_follower_inboxes, _series_follower_inboxes
 from app.db.database import get_session
-from app.models import Episode, Novel, Notification, SeriesFollow, User
+from app.models import Episode, Follow, Novel, Notification, SeriesFollow, User
 
 
 def _make_remote_user(make_user, username="remotealice"):
@@ -101,6 +102,7 @@ def test_local_user_follows_remote_series_and_unfollows(client, auth_cookie, mak
         sent.append((inbox_url, activity, kwargs))
 
     monkeypatch.setattr(novels_module, "_post_to_inbox", fake_post)
+    monkeypatch.setattr(novels_module, "spawn", lambda *args, **kwargs: None)
 
     r = client.post(f"/api/series/{remote.id}/follow", cookies=cookie)
     assert r.status_code == 200
@@ -118,6 +120,27 @@ def test_local_user_follows_remote_series_and_unfollows(client, auth_cookie, mak
     assert sent[-1][1]["object"]["id"].endswith("/follows/series/{}".format(remote.id)) or sent[-1][1]["object"]["type"] == "Follow"
     with get_session() as s:
         assert s.query(SeriesFollow).filter_by(novel_id=remote.id).first() is None
+
+
+def test_structured_delivery_only_targets_writ_capable_instances(client, auth_cookie, make_user):
+    alice, cookie = auth_cookie("alice")
+    writ_user = _make_remote_user(make_user, "writfriend")
+    note_user = _make_remote_user(make_user, "notefriend")
+    with get_session() as s:
+        s.query(User).get(writ_user.id).supports_series = True
+        s.query(User).get(note_user.id).supports_series = False
+        s.add(Follow(follower_id=writ_user.id, following_id=alice.id, accepted=True))
+        s.add(Follow(follower_id=note_user.id, following_id=alice.id, accepted=True))
+        s.commit()
+
+    novel = _create_local_series(client, cookie)
+    with get_session() as s:
+        s.add(SeriesFollow(user_id=writ_user.id, novel_id=novel.id, accepted=True))
+        s.add(SeriesFollow(user_id=note_user.id, novel_id=novel.id, accepted=True))
+        s.commit()
+
+    assert _remote_follower_inboxes(alice.id, writ_only=True) == {writ_user.inbox_url}
+    assert _series_follower_inboxes(novel.id) == {writ_user.inbox_url}
 
 
 def test_inbound_episode_notifies_local_series_followers(client, auth_cookie, make_user, monkeypatch):

@@ -350,6 +350,7 @@ def _resolve_actor(actor_url: str, force_refresh: bool = False, sign_as: User | 
             existing.shared_inbox_url = data.get("endpoints", {}).get("sharedInbox", existing.shared_inbox_url)
             existing.is_locked = data.get("manuallyApprovesFollowers", existing.is_locked)
             existing.profile_url = data.get("url", existing.profile_url or "")
+            existing.supports_series = bool(data.get("writ:supportsSeries"))
             if _dl_avatar:
                 existing.profile_image = _dl_avatar
             if _dl_header:
@@ -371,6 +372,7 @@ def _resolve_actor(actor_url: str, force_refresh: bool = False, sign_as: User | 
                 by_username.display_name = data.get("name", by_username.display_name)
                 by_username.summary = data.get("summary", by_username.summary)
                 by_username.profile_url = data.get("url", by_username.profile_url or "")
+                by_username.supports_series = bool(data.get("writ:supportsSeries"))
                 if _dl_avatar:
                     by_username.profile_image = _dl_avatar
                 if _dl_header:
@@ -412,6 +414,7 @@ def _resolve_actor(actor_url: str, force_refresh: bool = False, sign_as: User | 
                 custom_fields=_extract_custom_fields(data.get("attachment", [])),
                 remote_followers_count=_dl_followers,
                 remote_following_count=_dl_following,
+                supports_series=bool(data.get("writ:supportsSeries")),
             )
             session.add(user)
             session.flush()

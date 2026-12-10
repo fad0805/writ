@@ -304,14 +304,17 @@ def send_to_shared_inbox(user: User, activity: dict):
     _post_to_inboxes(inboxes, activity, user)
 
 
-def _remote_follower_inboxes(user_id: int) -> set[str]:
+def _remote_follower_inboxes(user_id: int, *, writ_only: bool = False) -> set[str]:
     with get_session() as session:
-        followers = session.query(Follow).options(
+        query = session.query(Follow).options(
             selectinload(Follow.follower)
         ).filter(
             Follow.following_id == user_id,
             Follow.follower.has(is_remote=True),
-        ).all()
+        )
+        if writ_only:
+            query = query.filter(Follow.follower.has(supports_series=True))
+        followers = query.all()
 
         inboxes = set()
         for f in followers:
@@ -339,6 +342,7 @@ def _series_follower_inboxes(series_id: int) -> set[str]:
             SeriesFollow.novel_id == series_id,
             SeriesFollow.accepted == True,
             SeriesFollow.user.has(is_remote=True),
+            SeriesFollow.user.has(supports_series=True),
         ).all()
         inboxes = set()
         for follow in follows:
@@ -365,7 +369,7 @@ def broadcast_to_followers_as(
     series_id: int | None = None,
 ):
     """작성자 팔로워와 시리즈 팔로워에게 다른 액터 명의로 전달한다."""
-    inboxes = _remote_follower_inboxes(user_id)
+    inboxes = _remote_follower_inboxes(user_id, writ_only=True)
     if series_id is not None:
         inboxes |= _series_follower_inboxes(series_id)
     _post_to_inboxes(

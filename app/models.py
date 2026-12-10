@@ -73,6 +73,7 @@ class User(Base):
     show_badge = Column(Boolean, default=False)
     is_bot = Column(Boolean, default=False)
     deck_mode = Column(Boolean, default=False)
+    supports_series = Column(Boolean, default=False, nullable=False, server_default="0")
     display_handle = Column(String(64), default="")
     follow_list_visibility = Column(String(16), default="public")
     deck_columns = Column(JSON)

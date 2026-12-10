@@ -14,7 +14,10 @@ guard_image()
 
 from app.config.settings import BASE_URL, SECRET_KEY
 from app.core.activitypub import _post_to_inbox
-from app.core.activitypub._inbound_series import maybe_sync_remote_series_episodes
+from app.core.activitypub._inbound_series import (
+    maybe_sync_remote_series_episodes,
+    sync_remote_series_episodes,
+)
 from app.core.auth import get_current_user, require_active_auth, require_auth
 from app.core.feed.series import (
     broadcast_series_create,
@@ -27,6 +30,7 @@ from app.db.database import get_session
 from app.models import Episode, Novel, Post, SeriesFollow, SeriesNotice, Tag, User, novel_tags
 from app.routes.api._episode_serializer import EPISODE_SUMMARY_COLUMNS, _episode_json
 from app.serializers import _user_json
+from app.core.threads import spawn
 from app.utils.crypto import get_private_key
 from app.utils.datetime import _fmt_dt
 from app.utils.storage import get_storage
@@ -458,6 +462,7 @@ def api_follow_novel(request: Request, novel_id: int):
             actor_uri=actor_uri,
             sender_id=user.id,
         )
+        spawn(sync_remote_series_episodes, novel_id)
     return {"ok": True}
 
 
