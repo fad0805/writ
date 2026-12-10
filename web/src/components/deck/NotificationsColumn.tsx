@@ -36,11 +36,19 @@ export default function NotificationsColumn({
   const loading = loadedKey !== requestKey;
   const error = errorKey === requestKey && !loading;
 
+  // 덱의 알림 칼럼은 항상 펼쳐져 있으므로, 여기에 노출된 알림은 본 것으로 취급한다.
+  // 읽음 처리와 함께 사이드바/모바일 내비의 새 알림 표시도 즉시 지운다.
+  const markVisibleAsRead = useCallback(() => {
+    if (typeof window === "undefined") return;
+    (window as unknown as { __unreadNotifs?: number }).__unreadNotifs = 0;
+    window.dispatchEvent(new Event("notificationsread"));
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     generationRef.current = requestKey;
     api
-      .getNotifications(undefined, PAGE_SIZE, 0, false)
+      .getNotifications(undefined, PAGE_SIZE, 0, true)
       .then((data) => {
         if (cancelled) return;
         setNotifs(data.notifications);
@@ -48,6 +56,7 @@ export default function NotificationsColumn({
         setHasMore(data.has_more);
         setErrorKey(null);
         setLoadedKey(requestKey);
+        markVisibleAsRead();
       })
       .catch(() => {
         if (cancelled) return;
@@ -60,7 +69,7 @@ export default function NotificationsColumn({
     return () => {
       cancelled = true;
     };
-  }, [requestKey]);
+  }, [requestKey, markVisibleAsRead]);
 
   const loadMore = useCallback(async () => {
     if (loadingMoreRef.current || !hasMore) return;
@@ -89,12 +98,13 @@ export default function NotificationsColumn({
   const sync = useCallback(async () => {
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     try {
-      const data = await api.getNotifications(undefined, PAGE_SIZE, 0, false);
+      const data = await api.getNotifications(undefined, PAGE_SIZE, 0, true);
       setNotifs((prev) => mergeNewFirst(prev, data.notifications));
+      markVisibleAsRead();
     } catch {
       // 다음 이벤트에서 재시도
     }
-  }, []);
+  }, [markVisibleAsRead]);
 
   const handleApprove = useCallback(async (username: string) => {
     try {
