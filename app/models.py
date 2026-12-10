@@ -388,6 +388,9 @@ class Novel(Base):
     is_remote = Column(Boolean, default=False, nullable=False, server_default="0")
     is_deleted = Column(Boolean, default=False, nullable=False, server_default="0")
     fetched_at = Column(DateTime(timezone=True), nullable=True)
+    # 시리즈 액터 서명용 키 (원격 시리즈는 비어 있음)
+    private_key = Column(Text, nullable=True)
+    public_key = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), default=now)
     updated_at = Column(DateTime(timezone=True), default=now, onupdate=now)
 

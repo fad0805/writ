@@ -9,6 +9,7 @@ from app.config.settings import BASE_URL
 from app.db.database import get_session
 from app.models import CustomEmoji, User
 from app.utils.alias import alias_to_actor_urls
+from app.utils.ap_context import WRIT_CONTEXT
 from app.utils.emoji import _emoji_url
 
 
@@ -40,6 +41,7 @@ def to_ap_actor(user) -> dict:
             "https://www.w3.org/ns/activitystreams",
             "https://w3id.org/security/v1",
             {"PropertyValue": "https://schema.org/PropertyValue", "value": "https://schema.org/value"},
+            WRIT_CONTEXT,
         ],
         "id": user.actor_uri(),
         "type": "Person",
@@ -81,6 +83,9 @@ def to_ap_actor(user) -> dict:
         result["endpoints"] = {"sharedInbox": user.shared_inbox_url}
     elif not user.is_remote:
         result["endpoints"] = {"sharedInbox": f"{BASE_URL}/inbox"}
+    if not user.is_remote:
+        result["writ:series"] = f"{BASE_URL}/users/{user.username}/series"
+        result["writ:supportsSeries"] = True
     if user.updated_at:
         result["updated"] = user.updated_at.isoformat()
     custom_fields = getattr(user, 'custom_fields', None) or []

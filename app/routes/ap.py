@@ -4,6 +4,7 @@ import logging
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
+from sqlalchemy import func
 
 from app.config.settings import BASE_URL, DOMAIN, S3_ENABLED
 from app.core.activitypub import (
@@ -18,6 +19,10 @@ from app.core.activitypub import (
     get_followers,
     get_following,
     get_outbox,
+    get_series_collection,
+    get_series_episodes,
+    get_series_followers,
+    get_series_outbox,
     verify_http_signature,
 )
 from app.core.rate_limit import check_burst_limit, check_daily_limit, check_rate_limit
@@ -26,6 +31,7 @@ from app.db.database import get_session
 from app.models import (
     Boost,
     CustomEmoji,
+    Episode,
     Follow,
     Like,
     Novel,
@@ -33,6 +39,13 @@ from app.models import (
     User,
 )
 from app.utils.storage import get_storage
+from app.utils.to_ap_series import (
+    ensure_series_keypair,
+    episode_ap_id,
+    series_ap_id,
+    to_ap_episode,
+    to_ap_series,
+)
 from app.utils.to_ap_serializer import ap_tombstone, to_ap_actor, to_ap_create, to_ap_note
 
 logger = logging.getLogger(__name__)
@@ -172,6 +185,99 @@ def user_featured(username: str, page: int | None = None):
     if result is None:
         raise HTTPException(status_code=404, detail="Not found")
     return JSONResponse(content=result, media_type="application/activity+json")
+
+
+@router.get("/users/{username}/series")
+def user_series(username: str, page: int | None = None):
+    if not _check_collection_access(username):
+        raise HTTPException(status_code=404, detail="Not found")
+    result = get_series_collection(username, page)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    return JSONResponse(content=result, media_type="application/activity+json")
+
+
+# ---------------------------------------------------------------------------
+# Series actors
+# ---------------------------------------------------------------------------
+def _wants_activitypub(request: Request) -> bool:
+    accept = request.headers.get("Accept", "")
+    return "application/activity+json" in accept or "application/ld+json" in accept
+
+
+def _public_series(session, uuid: str) -> Novel | None:
+    return session.query(Novel).filter(
+        Novel.uuid == uuid,
+        Novel.is_remote == False,
+        Novel.is_deleted == False,
+        Novel.visibility.in_(["public", "unlisted"]),
+    ).first()
+
+
+@router.get("/series/{uuid}")
+def series_actor(request: Request, uuid: str):
+    with get_session() as session:
+        novel = _public_series(session, uuid)
+        if not novel:
+            raise HTTPException(status_code=404, detail="Not found")
+        if not _wants_activitypub(request):
+            return RedirectResponse(url=f"/series/{novel.id}")
+        ensure_series_keypair(novel, session)
+        episode_count = session.query(func.count(Episode.id)).filter(
+            Episode.novel_id == novel.id,
+            Episode.is_deleted == False,
+        ).scalar() or 0
+        session.commit()
+        return JSONResponse(
+            content=to_ap_series(novel, episode_count=episode_count),
+            media_type="application/activity+json",
+        )
+
+
+@router.get("/series/{uuid}/outbox")
+def series_outbox(uuid: str, page: int | None = None):
+    result = get_series_outbox(uuid, page)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    return JSONResponse(content=result, media_type="application/activity+json")
+
+
+@router.get("/series/{uuid}/episodes")
+def series_episodes(uuid: str, page: int | None = None):
+    result = get_series_episodes(uuid, page)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    return JSONResponse(content=result, media_type="application/activity+json")
+
+
+@router.get("/series/{uuid}/followers")
+def series_followers(uuid: str, page: int | None = None):
+    result = get_series_followers(uuid, page)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    return JSONResponse(content=result, media_type="application/activity+json")
+
+
+@router.get("/series/{uuid}/episodes/{episode_uuid}")
+def series_episode(request: Request, uuid: str, episode_uuid: str):
+    with get_session() as session:
+        novel = _public_series(session, uuid)
+        if not novel:
+            raise HTTPException(status_code=404, detail="Not found")
+        episode = session.query(Episode).filter_by(
+            uuid=episode_uuid,
+            novel_id=novel.id,
+            is_published=True,
+            is_deleted=False,
+        ).first()
+        if not episode:
+            raise HTTPException(status_code=404, detail="Not found")
+        if not _wants_activitypub(request):
+            return RedirectResponse(url=f"/series/{novel.id}/episodes/{episode.id}")
+        return JSONResponse(
+            content=to_ap_episode(episode),
+            media_type="application/activity+json",
+        )
 
 
 # ---------------------------------------------------------------------------

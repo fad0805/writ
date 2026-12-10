@@ -14,6 +14,10 @@ from app.core.activitypub._collections import (
     get_followers,
     get_following,
     get_outbox,
+    get_series_collection,
+    get_series_episodes,
+    get_series_followers,
+    get_series_outbox,
 )
 from app.core.activitypub._emoji import (
     _background_import_emoji,
