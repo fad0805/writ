@@ -50,6 +50,16 @@ def test_get_is_exempt(csrf_client, auth_cookie):
     assert csrf_client.get("/api/auth/me", cookies=cookie).status_code == 200
 
 
+def test_activitypub_series_inbox_is_csrf_exempt(csrf_client):
+    r = csrf_client.post(
+        "/series/00000000-0000-0000-0000-000000000000/inbox",
+        content=b"{}",
+        headers={"Content-Type": "application/activity+json"},
+    )
+    # CSRF 403이 아니라 라우트 자체의 404가 나와야 한다.
+    assert r.status_code == 404
+
+
 def test_auth_routes_are_exempt(csrf_client, auth_cookie):
     alice, _ = auth_cookie("alice")
     r = csrf_client.post("/api/auth/login", data={"username": alice.username, "password": "test-password"})

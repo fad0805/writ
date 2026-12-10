@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, useRef, useCallback } from "react";
-import { api, PostData, NovelData, User, TagData } from "@/lib/api";
+import { api, csrfHeaders, PostData, NovelData, User, TagData } from "@/lib/api";
 import PostCard from "@/components/PostCard";
 import Icon from "@/components/Icon";
 import Link from "next/link";
@@ -92,7 +92,7 @@ function ExploreContent() {
     if (match) {
       const form = new FormData(); form.append("url", `https://${match[2]}/users/${match[1]}`);
       try {
-        const res = await fetch("/api/fetch-actor", { method: "POST", credentials: "include", body: form });
+        const res = await fetch("/api/fetch-actor", { method: "POST", credentials: "include", body: form, headers: csrfHeaders() });
         if (res.ok) {
           const d = await res.json();
           window.location.href = `/profile/${d.username}`;
@@ -145,7 +145,7 @@ function ExploreContent() {
     try {
       const form = new FormData();
       form.append("url", url);
-      const res = await fetch(apiPath, { method: "POST", credentials: "include", body: form });
+      const res = await fetch(apiPath, { method: "POST", credentials: "include", body: form, headers: csrfHeaders() });
       if (res.ok) {
         const data = await res.json();
         if (data.type === "user" && data.redirect) {
@@ -202,7 +202,7 @@ function ExploreContent() {
       setLoading(true); setSearched(true); setPosts([]); setNovels([]); setUsers([]);
       const form = new FormData(); form.append("url", `https://${match[2]}/users/${match[1]}`);
       try {
-        const res = await fetch("/api/fetch-actor", { method: "POST", credentials: "include", body: form });
+        const res = await fetch("/api/fetch-actor", { method: "POST", credentials: "include", body: form, headers: csrfHeaders() });
         if (res.ok) {
           const d = await res.json();
           window.location.href = `/profile/${d.username}`;
