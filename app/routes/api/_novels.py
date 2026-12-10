@@ -14,6 +14,7 @@ guard_image()
 
 from app.config.settings import BASE_URL, SECRET_KEY
 from app.core.activitypub import _post_to_inbox
+from app.core.activitypub._inbound_series import maybe_sync_remote_series_episodes
 from app.core.auth import get_current_user, require_active_auth, require_auth
 from app.core.feed.series import (
     broadcast_series_create,
@@ -364,6 +365,8 @@ def api_get_novel(
             raise HTTPException(status_code=404, detail="Novel not found")
         if novel.visibility == "private" and (not user or novel.author_id != user.id):
             raise HTTPException(status_code=404, detail="Novel not found")
+        if novel.is_remote:
+            maybe_sync_remote_series_episodes(novel.id)
         if not user and novel.visibility in ("public", "unlisted"):
             pass
         is_mine = user.id == novel.author_id if user else False
@@ -400,6 +403,8 @@ def api_get_novel_episodes(
             raise HTTPException(status_code=404, detail="Novel not found")
         if novel.visibility == "private" and (not user or novel.author_id != user.id):
             raise HTTPException(status_code=404, detail="Novel not found")
+        if novel.is_remote:
+            maybe_sync_remote_series_episodes(novel.id)
         is_mine = user.id == novel.author_id if user else False
         episodes, total, has_more = _episode_page(s, novel_id, is_mine, limit, offset)
         return {

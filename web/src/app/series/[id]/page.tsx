@@ -75,6 +75,7 @@ export default function NovelDetailPage() {
   useEffect(() => {
     const id = Number(Array.isArray(params.id) ? params.id[0] : params.id);
     if (isNaN(id)) return;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     setEpisodes([]);
     setEpisodesOffset(0);
     setEpisodesHasMore(false);
@@ -88,6 +89,18 @@ export default function NovelDetailPage() {
         setIsMine(d.is_mine);
         setIsFollowing(d.is_following);
         setLoading(false);
+        if (d.novel.is_remote && d.episodes.length === 0) {
+          retryTimer = setTimeout(() => {
+            api.getNovel(id, EPISODE_PAGE_SIZE, 0)
+              .then((nd) => {
+                if (nd.episodes.length === 0) return;
+                setEpisodes(nd.episodes);
+                setEpisodesOffset(nd.episodes.length);
+                setEpisodesHasMore(nd.episodes_has_more);
+              })
+              .catch(() => {});
+          }, 1500);
+        }
       })
       .catch(() => setLoading(false));
     if (user) {
@@ -101,7 +114,10 @@ export default function NovelDetailPage() {
       .then((r) => r.json())
       .then((list) => setPinnedNotices(list as NoticeData[]))
       .catch(() => {});
-    return () => clearTimeout(pinnedTimer);
+    return () => {
+      clearTimeout(pinnedTimer);
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, [params.id, user]);
 
   const loadMoreEpisodes = async () => {

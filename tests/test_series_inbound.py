@@ -219,3 +219,43 @@ def test_remote_profile_shows_synced_series(client, make_user, monkeypatch):
     r = client.get(f"/api/users/{remote.username}")
     assert r.status_code == 200
     assert "Remote Series" in {n["title"] for n in r.json()["novels"]}
+
+
+def test_sync_remote_series_episodes_and_fetch_content(make_user, monkeypatch):
+    remote = _make_remote_user(make_user)
+    owner_url = remote.remote_url
+    series_id = "https://remote.test/series/abc"
+    episode_id = f"{series_id}/episodes/1"
+    inbound_series._store_remote_series(_series_obj(owner_url, series_id), series_id)
+
+    calls = []
+
+    def fake_collection(url, signer):
+        calls.append(url)
+        return {
+            "type": "OrderedCollectionPage",
+            "orderedItems": [_episode_obj(owner_url, series_id, episode_id) | {"content": ""}],
+            "next": None,
+        }
+
+    monkeypatch.setattr(inbound_series, "_ap_fetch", fake_collection)
+    with get_session() as s:
+        novel = s.query(Novel).filter_by(ap_id=series_id).first()
+        novel_id = novel.id
+    assert inbound_series.sync_remote_series_episodes(novel_id) == 1
+    assert calls == [f"{series_id}/episodes"]
+    with get_session() as s:
+        episode = s.query(Episode).filter_by(ap_id=episode_id).first()
+        assert episode is not None
+        assert episode.content == ""
+        episode_row_id = episode.id
+
+    monkeypatch.setattr(
+        inbound_series,
+        "_ap_fetch",
+        lambda url, signer: {"object": _episode_obj(owner_url, series_id, episode_id)},
+    )
+    assert inbound_series.fetch_remote_episode_content(episode_row_id) is True
+    with get_session() as s:
+        episode = s.query(Episode).filter_by(ap_id=episode_id).first()
+        assert "Hello" in episode.content

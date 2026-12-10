@@ -19,6 +19,7 @@ from app.core.feed.series import (
     prepare_episode_delete,
     spawn_prepared,
 )
+from app.core.activitypub._inbound_series import fetch_remote_episode_content
 from app.core.permissions import has_permission
 from app.core.push import send_push_to_user
 from app.core.threads import spawn
@@ -169,6 +170,19 @@ def api_create_episode(request: Request, novel_id: int, title: str = Form(...), 
 @episodes_router.get("/series/{novel_id}/episodes/{episode_id}")
 def api_get_episode(request: Request, novel_id: int, episode_id: int):
     user = get_current_user(request)
+    with get_session() as _pre:
+        _episode = _pre.query(Episode).filter_by(
+            id=episode_id,
+            novel_id=novel_id,
+            is_deleted=False,
+        ).first()
+        _needs_content = bool(
+            _episode
+            and _episode.is_remote
+            and not (_episode.content or "").strip()
+        )
+    if _needs_content:
+        fetch_remote_episode_content(episode_id)
     with get_session() as s:
         episode = s.query(Episode).filter_by(id=episode_id, novel_id=novel_id, is_deleted=False).first()
         if not episode:

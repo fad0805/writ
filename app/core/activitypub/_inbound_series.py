@@ -212,7 +212,7 @@ def _store_remote_series(obj: dict, actor_url: str) -> Novel | None:
         return novel
 
 
-def _store_remote_episode(obj: dict, series_id: int) -> Episode | None:
+def _store_remote_episode(obj: dict, series_id: int, notify: bool = True) -> Episode | None:
     episode_id = _first_id(obj.get("id"))
     if not episode_id:
         return None
@@ -287,7 +287,7 @@ def _store_remote_episode(obj: dict, series_id: int) -> Episode | None:
         session.commit()
 
         notify_user_ids: list[int] = []
-        if created:
+        if created and notify:
             followers = session.query(SeriesFollow).join(
                 User, User.id == SeriesFollow.user_id
             ).filter(
@@ -504,6 +504,76 @@ def sync_remote_series(user_id: int) -> int:
         series_url = next_url if isinstance(next_url, str) else ""
         pages += 1
     return fetched
+
+
+_series_episode_sync_cache: dict[int, float] = {}
+_SERIES_EPISODE_SYNC_TTL = 300
+
+
+def sync_remote_series_episodes(novel_id: int) -> int:
+    """원격 시리즈의 에피소드 목록을 동기화한다. 본문은 열 때 가져온다."""
+    with get_session() as session:
+        novel = session.query(Novel).filter_by(
+            id=novel_id,
+            is_remote=True,
+            is_deleted=False,
+        ).first()
+        if not novel or not novel.ap_id:
+            return 0
+        signer = _get_instance_actor(session)
+        episodes_url = f"{novel.ap_id.rstrip('/')}/episodes"
+    fetched = 0
+    pages = 0
+    while episodes_url and pages < 20:
+        data = _ap_fetch(episodes_url, signer)
+        if not isinstance(data, dict):
+            break
+        items = data.get("orderedItems") or []
+        if not isinstance(items, list):
+            break
+        for item in items:
+            if isinstance(item, dict) and is_episode_object(item):
+                if _store_remote_episode(item, novel_id, notify=False):
+                    fetched += 1
+        next_url = data.get("next")
+        episodes_url = next_url if isinstance(next_url, str) else ""
+        pages += 1
+    return fetched
+
+
+def maybe_sync_remote_series_episodes(novel_id: int) -> None:
+    now = time.time()
+    last = _series_episode_sync_cache.get(novel_id, 0)
+    if now - last < _SERIES_EPISODE_SYNC_TTL:
+        return
+    _series_episode_sync_cache[novel_id] = now
+    spawn(sync_remote_series_episodes, novel_id)
+
+
+def fetch_remote_episode_content(episode_id: int) -> bool:
+    """원격 에피소드 본문이 비어 있을 때 AP 객체를 다시 가져와 채운다."""
+    with get_session() as session:
+        episode = session.query(Episode).filter_by(
+            id=episode_id,
+            is_remote=True,
+            is_deleted=False,
+        ).first()
+        if not episode:
+            return False
+        if (episode.content or "").strip():
+            return True
+        ap_id = episode.ap_id
+        novel_id = episode.novel_id
+        signer = _get_instance_actor(session)
+    if not ap_id:
+        return False
+    data = _ap_fetch(ap_id, signer)
+    if not isinstance(data, dict):
+        return False
+    obj = data.get("object", data)
+    if not isinstance(obj, dict) or not is_episode_object(obj):
+        return False
+    return _store_remote_episode(obj, novel_id, notify=False) is not None
 
 
 def maybe_sync_remote_series(user_id: int) -> None:
