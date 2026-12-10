@@ -221,6 +221,8 @@ def _store_remote_episode(obj: dict, series_id: int, notify: bool = True) -> Epi
     except (TypeError, ValueError):
         number = 0
     content = _sanitize_html(obj.get("content") or "")
+    if len(content) > 2_000_000:
+        content = content[:2_000_000]
     summary = obj.get("summary") or ""
     title = (obj.get("name") or "").strip() or f"{number}화"
     remote_url = obj.get("url") or episode_id
@@ -529,7 +531,7 @@ def sync_remote_series_episodes(novel_id: int) -> int:
         episodes_url = f"{novel.ap_id.rstrip('/')}/episodes"
     fetched = 0
     pages = 0
-    while episodes_url and pages < 20:
+    while episodes_url and pages < 50:
         data = _ap_fetch(episodes_url, signer)
         if not isinstance(data, dict):
             break

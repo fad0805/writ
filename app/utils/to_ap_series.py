@@ -166,7 +166,7 @@ def to_ap_episode(episode, include_content: bool = True) -> dict:
         "type": "Episode",
         "name": episode.title,
         "summary": episode.summary or "",
-        "content": _absolute_internal_links(episode.content or "") if include_content else "",
+        "content": "",
         "mediaType": "text/html",
         "url": f"{BASE_URL}/series/{novel.id}/episodes/{episode.id}",
         "attributedTo": novel.author.actor_uri(),
@@ -189,6 +189,10 @@ def to_ap_episode(episode, include_content: bool = True) -> dict:
     tags = _series_tags(novel)
     if tags:
         obj["tag"] = tags
+    if include_content:
+        content = _absolute_internal_links(episode.content or "")
+        if len(content.encode("utf-8")) <= 512_000:
+            obj["content"] = content
     return obj
 
 
