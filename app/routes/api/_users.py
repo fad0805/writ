@@ -18,6 +18,7 @@ guard_image()
 import contextlib
 
 from app.core.activitypub import _broadcast_update_actor, _resolve_actor
+from app.core.activitypub._inbound_series import maybe_sync_remote_series
 from app.core.auth import get_current_user, require_active_auth
 from app.core.threads import spawn
 from app.core.visibility import _can_view
@@ -97,6 +98,8 @@ def api_get_profile(request: Request, username: str, offset: int = 0, limit: int
         profile = s.query(User).filter_by(username=username).first()
         if not profile:
             raise HTTPException(status_code=404, detail="User not found")
+        if profile.is_remote:
+            maybe_sync_remote_series(profile.id)
         is_deactivated = getattr(profile, 'is_deactivated', False) or False
         is_viewer_owner = user and profile.id == user.id
         if is_deactivated and not is_viewer_owner:

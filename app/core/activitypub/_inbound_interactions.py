@@ -16,6 +16,12 @@ from app.core.activitypub._inbound_common import (
     _notify_admins,
     _sanitize_reaction,
 )
+from app.core.activitypub._inbound_series import (
+    handle_series_delete_object,
+    handle_series_update_object,
+    is_episode_object,
+    is_series_object,
+)
 from app.core.activitypub._utils import _get_instance_actor
 from app.core.broadcast import broadcast_post
 from app.core.push import send_push_to_user
@@ -693,6 +699,8 @@ def _handle_update(activity: dict) -> tuple[int, str]:
     if isinstance(object_data, dict):
         obj_type = object_data.get("type", "")
         obj_id = object_data.get("id", "")
+        if is_series_object(object_data) or is_episode_object(object_data):
+            return handle_series_update_object(object_data, actor_url)
         if obj_type in ("Person", "Service"):
             with get_session() as _s:
                 _signer = _get_instance_actor(_s)
@@ -816,6 +824,10 @@ def _handle_delete(activity: dict) -> tuple[int, str]:
 
     if not object_url:
         return (200, "OK")
+
+    series_result = handle_series_delete_object(object_url, actor_url)
+    if series_result is not None:
+        return series_result
 
     with get_session() as session:
         post = session.query(Post).filter_by(ap_id=object_url).first()

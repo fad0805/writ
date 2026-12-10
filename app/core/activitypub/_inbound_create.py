@@ -18,6 +18,11 @@ from app.core.activitypub._fetch import (
     _strip_quote_link,
 )
 from app.core.activitypub._inbound_common import _broadcast_emoji_list
+from app.core.activitypub._inbound_series import (
+    handle_series_create,
+    is_episode_object,
+    is_series_object,
+)
 from app.core.activitypub._media import _cache_remote_media
 from app.core.activitypub._utils import _get_instance_actor
 from app.core.broadcast import broadcast_post
@@ -36,6 +41,8 @@ logger = logging.getLogger("writ.activitypub")
 
 def _handle_create(activity: dict) -> tuple[int, str]:
     obj = activity.get("object", {})
+    if isinstance(obj, dict) and (is_series_object(obj) or is_episode_object(obj)):
+        return handle_series_create(activity)
     obj_type = obj.get("type") if isinstance(obj, dict) else ""
     if obj_type in ("Note", "Question"):
         raw_actor = activity.get("actor")
