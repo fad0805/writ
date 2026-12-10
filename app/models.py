@@ -382,6 +382,12 @@ class Novel(Base):
     is_published = Column(Boolean, default=True)
     is_sensitive = Column(Boolean, default=False)
     visibility = Column(String(16), default="public", nullable=False)
+    # ActivityPub federation
+    ap_id = Column(String(1024), unique=True, nullable=True)
+    remote_url = Column(String(1024), default="")
+    is_remote = Column(Boolean, default=False, nullable=False, server_default="0")
+    is_deleted = Column(Boolean, default=False, nullable=False, server_default="0")
+    fetched_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=now)
     updated_at = Column(DateTime(timezone=True), default=now, onupdate=now)
 
@@ -443,6 +449,12 @@ class Episode(Base):
     views = Column(Integer, default=0)
     is_published = Column(Boolean, default=True)
     page_mode = Column(Boolean, default=False)
+    # ActivityPub federation
+    ap_id = Column(String(1024), unique=True, nullable=True)
+    remote_url = Column(String(1024), default="")
+    is_remote = Column(Boolean, default=False, nullable=False, server_default="0")
+    is_deleted = Column(Boolean, default=False, nullable=False, server_default="0")
+    fetched_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=now)
     updated_at = Column(DateTime(timezone=True), default=now, onupdate=now)
 

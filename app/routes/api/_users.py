@@ -196,7 +196,7 @@ def api_get_profile(request: Request, username: str, offset: int = 0, limit: int
         is_follower = s.query(Follow).filter_by(
             follower_id=profile.id, following_id=user.id, accepted=True
         ).first() is not None if user else False
-        novels_q = s.query(Novel).filter_by(author_id=profile.id)
+        novels_q = s.query(Novel).filter_by(author_id=profile.id, is_deleted=False)
         if not user or profile.id != user.id:
             novels_q = novels_q.filter(Novel.visibility != "private")
         novels = _apply_latest_activity_order(novels_q, s).all()
@@ -253,7 +253,7 @@ def api_get_profile(request: Request, username: str, offset: int = 0, limit: int
                           "_reactions_map": _reactions_map,
                           "_mentioned_users_map": _mentioned_users_map,
                           "_boost_originals": _boost_originals}
-        _pinned_novels = s.query(Novel).filter(Novel.id.in_(profile.pinned_series or [])).all() if profile.pinned_series else []
+        _pinned_novels = s.query(Novel).filter(Novel.id.in_(profile.pinned_series or []), Novel.is_deleted == False).all() if profile.pinned_series else []
         _pinned_posts = s.query(Post).filter(Post.id.in_(profile.pinned_posts or []), Post.is_deleted == False).all() if profile.pinned_posts else []
         return {
             "profile": _user_json(profile),

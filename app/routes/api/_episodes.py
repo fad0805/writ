@@ -161,7 +161,7 @@ def api_create_episode(request: Request, novel_id: int, title: str = Form(...), 
 def api_get_episode(request: Request, novel_id: int, episode_id: int):
     user = get_current_user(request)
     with get_session() as s:
-        episode = s.query(Episode).filter_by(id=episode_id, novel_id=novel_id).first()
+        episode = s.query(Episode).filter_by(id=episode_id, novel_id=novel_id, is_deleted=False).first()
         if not episode:
             raise HTTPException(status_code=404, detail="Episode not found")
         novel = episode.novel
@@ -175,6 +175,7 @@ def api_get_episode(request: Request, novel_id: int, episode_id: int):
         prev_ep = s.query(Episode).filter(
             Episode.novel_id == novel_id,
             Episode.episode_number < episode.episode_number,
+            Episode.is_deleted == False,
         )
         if not is_mine:
             prev_ep = prev_ep.filter(Episode.is_published == True)
@@ -182,6 +183,7 @@ def api_get_episode(request: Request, novel_id: int, episode_id: int):
         next_ep = s.query(Episode).filter(
             Episode.novel_id == novel_id,
             Episode.episode_number > episode.episode_number,
+            Episode.is_deleted == False,
         )
         if not is_mine:
             next_ep = next_ep.filter(Episode.is_published == True)

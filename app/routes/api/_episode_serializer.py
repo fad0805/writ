@@ -24,6 +24,9 @@ EPISODE_SUMMARY_COLUMNS = (
     Episode.views,
     Episode.is_published,
     Episode.page_mode,
+    Episode.ap_id,
+    Episode.remote_url,
+    Episode.is_remote,
     Episode.created_at,
     Episode.updated_at,
 )
@@ -45,6 +48,9 @@ def _episode_json(e, summary_only=False):
         "views": e.views or 0,
         "is_published": e.is_published,
         "page_mode": getattr(e, "page_mode", False),
+        "ap_id": e.ap_id or "",
+        "remote_url": e.remote_url or "",
+        "is_remote": bool(getattr(e, "is_remote", False)),
         "created_at": _fmt_dt(e.created_at),
         "updated_at": _fmt_dt(e.updated_at),
     }

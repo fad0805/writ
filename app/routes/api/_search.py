@@ -27,9 +27,10 @@ def api_search_series(request: Request, q: str = Query("")):
         return {"series": []}
     with get_session() as s:
         qb = _apply_latest_activity_order(s.query(Novel).filter(
+            Novel.is_deleted == False,
             Novel.author.has(User.is_suspended == False),
             Novel.author.has(User.is_deactivated == False),
-            or_(Novel.visibility.in_(["public", "unlisted"]), Novel.author_id == user.id)
+            or_(Novel.visibility == "public", Novel.author_id == user.id)
         ), s)
         if query:
             qb = qb.filter(Novel.title.ilike(f"%{query}%"))
@@ -125,6 +126,8 @@ def api_explore(request: Request, limit: int = Query(20, le=100), offset: int = 
             novels = _apply_latest_activity_order(s.query(Novel).filter(
                 Novel.visibility == "public",
                 Novel.is_published == True,
+                Novel.is_remote == False,
+                Novel.is_deleted == False,
                 Novel.author.has(User.is_suspended == False),
                 Novel.author.has(User.is_deactivated == False),
             ), s).limit(20).all()
@@ -174,8 +177,11 @@ def api_search(request: Request, q: str = Query(""), author: str = Query("")):
                 novels = s.query(Novel).options(selectinload(Novel.author)).filter(
                     and_(
                         Novel.tag_list.any(name=tag.name),
-                        Novel.is_published == True,
-                        Novel.visibility != "private",
+                        Novel.is_deleted == False,
+                        or_(
+                            and_(Novel.visibility == "public", Novel.is_published == True),
+                            Novel.author_id == user.id,
+                        ) if user else and_(Novel.visibility == "public", Novel.is_published == True),
                         Novel.author.has(User.is_suspended == False),
                         Novel.author.has(User.is_deactivated == False),
                     )
@@ -193,8 +199,11 @@ def api_search(request: Request, q: str = Query(""), author: str = Query("")):
 
             novels = _apply_latest_activity_order(s.query(Novel).options(selectinload(Novel.author)).filter(
                 or_(Novel.title.ilike(pattern), Novel.description.ilike(pattern)),
-                Novel.is_published == True,
-                Novel.visibility != "private",
+                Novel.is_deleted == False,
+                or_(
+                    and_(Novel.visibility == "public", Novel.is_published == True),
+                    Novel.author_id == user.id,
+                ) if user else and_(Novel.visibility == "public", Novel.is_published == True),
                 Novel.author.has(User.is_suspended == False),
                 Novel.author.has(User.is_deactivated == False),
             ), s).limit(20).all()

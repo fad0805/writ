@@ -503,7 +503,7 @@ def get_series_by_handle(request: Request, username: str, number: str):
         user = session.query(User).filter_by(username=username, is_remote=False).first()
         if not user:
             raise HTTPException(status_code=404, detail="Not found")
-        novel = session.query(Novel).filter_by(author_id=user.id, number=number).first()
+        novel = session.query(Novel).filter_by(author_id=user.id, number=number, is_deleted=False).first()
         if not novel:
             raise HTTPException(status_code=404, detail="Not found")
 

@@ -50,7 +50,7 @@ def api_by_series_number(request: Request, username: str, number: str):
         author = s.query(User).filter_by(username=username).first()
         if not author:
             raise HTTPException(status_code=404, detail="User not found")
-        novel = s.query(Novel).filter_by(author_id=author.id, number=number).first()
+        novel = s.query(Novel).filter_by(author_id=author.id, number=number, is_deleted=False).first()
         if not novel:
             raise HTTPException(status_code=404, detail="Novel not found")
         if novel.visibility == "private" and (not user or novel.author_id != user.id):
@@ -63,7 +63,7 @@ def api_fetch_series(request: Request, url: str = Form(...)):
     with get_session() as s:
         m = re.match(r"(?:https?://[^/]+)?/series/(\d+)$", url)
         if m:
-            novel = s.query(Novel).filter_by(id=int(m.group(1))).first()
+            novel = s.query(Novel).filter_by(id=int(m.group(1)), is_deleted=False).first()
             if novel and novel.visibility != "private":
                 author = s.query(User).get(novel.author_id)
                 return {"type": "series", "novel": _novel_json(novel, s), "author": _user_json(author) if author else None}
@@ -71,14 +71,14 @@ def api_fetch_series(request: Request, url: str = Form(...)):
         if m:
             author = s.query(User).filter_by(username=m.group(1)).first()
             if author:
-                novel = s.query(Novel).filter_by(author_id=author.id, number=m.group(2)).first()
+                novel = s.query(Novel).filter_by(author_id=author.id, number=m.group(2), is_deleted=False).first()
                 if novel and novel.visibility != "private":
                     return {"type": "series", "novel": _novel_json(novel, s), "author": _user_json(author)}
         m = re.match(r"(?:https?://[^/]+)?/series/@(\w+)/(\S+)", url)
         if m:
             author = s.query(User).filter_by(username=m.group(1)).first()
             if author:
-                novel = s.query(Novel).filter_by(author_id=author.id, number=m.group(2)).first()
+                novel = s.query(Novel).filter_by(author_id=author.id, number=m.group(2), is_deleted=False).first()
                 if novel and novel.visibility != "private":
                     return {"type": "series", "novel": _novel_json(novel, s), "author": _user_json(author)}
         raise HTTPException(status_code=404, detail="Series not found")
@@ -90,10 +90,10 @@ def api_fetch_episode(request: Request, url: str = Form(...)):
     with get_session() as s:
         m = re.match(r"(?:https?://[^/]+)?/series/(\d+)/episodes/(\d+)", url)
         if m:
-            novel = s.query(Novel).filter_by(id=int(m.group(1))).first()
+            novel = s.query(Novel).filter_by(id=int(m.group(1)), is_deleted=False).first()
             if not novel or novel.visibility == "private":
                 raise HTTPException(status_code=404, detail="Episode not found")
-            episode = s.query(Episode).filter_by(id=int(m.group(2)), novel_id=novel.id).first()
+            episode = s.query(Episode).filter_by(id=int(m.group(2)), novel_id=novel.id, is_deleted=False).first()
             if not episode or not episode.is_published:
                 raise HTTPException(status_code=404, detail="Episode not found")
             author = s.query(User).get(novel.author_id)
@@ -107,11 +107,11 @@ def api_fetch_episode(request: Request, url: str = Form(...)):
         if m:
             author = s.query(User).filter_by(username=m.group(1)).first()
             if author:
-                novel = s.query(Novel).filter_by(author_id=author.id, number=m.group(2)).first()
+                novel = s.query(Novel).filter_by(author_id=author.id, number=m.group(2), is_deleted=False).first()
                 if novel and novel.visibility == "private":
                     raise HTTPException(status_code=404, detail="Episode not found")
                 if novel:
-                    episode = s.query(Episode).filter_by(id=int(m.group(3)), novel_id=novel.id).first()
+                    episode = s.query(Episode).filter_by(id=int(m.group(3)), novel_id=novel.id, is_deleted=False).first()
                     if episode and episode.is_published:
                         return {
                             "type": "episode",

@@ -141,6 +141,9 @@ def _novel_json(n, s=None, _followers_map=None, _episode_meta=None, _authors_map
         "visibility": n.visibility or "public",
         "created_at": _fmt_dt(n.created_at),
         "updated_at": _fmt_dt(n.updated_at),
+        "ap_id": n.ap_id or "",
+        "remote_url": n.remote_url or "",
+        "is_remote": bool(getattr(n, "is_remote", False)),
         "author": author,
         "author_id": n.author_id,
     }
@@ -211,7 +214,9 @@ def api_unpin_series(request: Request, novel_id: int):
 def api_novels(request: Request, limit: int = Query(12, le=100), offset: int = Query(0)):
     with get_session() as s:
         q = _apply_latest_activity_order(
-            s.query(Novel).options(*_NOVEL_LIST_LOAD_OPTIONS).filter_by(is_published=True, visibility="public"), s
+            s.query(Novel).options(*_NOVEL_LIST_LOAD_OPTIONS).filter_by(
+                is_published=True, visibility="public", is_remote=False, is_deleted=False
+            ), s
         )
         raw = q.offset(offset).limit(limit + 1).all()
         has_more = len(raw) > limit
@@ -223,7 +228,7 @@ def api_my_novels(request: Request, limit: int = Query(12, le=100), offset: int 
     user = require_auth(request)
     with get_session() as s:
         q = _apply_latest_activity_order(
-            s.query(Novel).options(*_NOVEL_LIST_LOAD_OPTIONS).filter_by(author_id=user.id), s
+            s.query(Novel).options(*_NOVEL_LIST_LOAD_OPTIONS).filter_by(author_id=user.id, is_deleted=False), s
         )
         total = q.count()
         raw = q.offset(offset).limit(limit).all()
@@ -241,7 +246,7 @@ def api_followed_novels(request: Request, limit: int = Query(12, le=100), offset
         q = _apply_latest_activity_order(
             s.query(Novel)
             .options(*_NOVEL_LIST_LOAD_OPTIONS)
-            .filter(Novel.id.in_(follow_ids), Novel.is_published == True),
+            .filter(Novel.id.in_(follow_ids), Novel.is_published == True, Novel.is_deleted == False),
             s,
         )
         total = q.count()
@@ -309,8 +314,12 @@ def api_create_novel(request: Request, title: str = Form(...), description: str 
 
 def _episode_page(s, novel_id: int, is_mine: bool, limit: int, offset: int):
     """시리즈 상세용 에피소드 한 페이지와 전체 개수를 조회한다."""
-    query = s.query(*EPISODE_SUMMARY_COLUMNS).filter(Episode.novel_id == novel_id)
-    count_query = s.query(func.count(Episode.id)).filter(Episode.novel_id == novel_id)
+    query = s.query(*EPISODE_SUMMARY_COLUMNS).filter(
+        Episode.novel_id == novel_id, Episode.is_deleted == False
+    )
+    count_query = s.query(func.count(Episode.id)).filter(
+        Episode.novel_id == novel_id, Episode.is_deleted == False
+    )
     if not is_mine:
         query = query.filter(Episode.is_published == True)
         count_query = count_query.filter(Episode.is_published == True)
@@ -337,7 +346,7 @@ def api_get_novel(
     user = get_current_user(request)
     with get_session() as s:
         # Novel.episodes는 selectin 관계라 그대로 두면 본문까지 전부 읽는다.
-        novel = s.query(Novel).options(noload(Novel.episodes)).filter_by(id=novel_id).first()
+        novel = s.query(Novel).options(noload(Novel.episodes)).filter_by(id=novel_id, is_deleted=False).first()
         if not novel:
             raise HTTPException(status_code=404, detail="Novel not found")
         if novel.visibility == "private" and (not user or novel.author_id != user.id):
@@ -373,7 +382,7 @@ def api_get_novel_episodes(
     """시리즈 상세의 '더 보기'용 에피소드 페이지."""
     user = get_current_user(request)
     with get_session() as s:
-        novel = s.query(Novel).filter_by(id=novel_id).first()
+        novel = s.query(Novel).filter_by(id=novel_id, is_deleted=False).first()
         if not novel:
             raise HTTPException(status_code=404, detail="Novel not found")
         if novel.visibility == "private" and (not user or novel.author_id != user.id):
@@ -393,7 +402,7 @@ def api_get_novel_episodes(
 def api_follow_novel(request: Request, novel_id: int):
     user = require_active_auth(request)
     with get_session() as s:
-        novel = s.query(Novel).filter_by(id=novel_id).first()
+        novel = s.query(Novel).filter_by(id=novel_id, is_deleted=False).first()
         if not novel:
             raise HTTPException(status_code=404, detail="Novel not found")
         if novel.visibility == "private" and novel.author_id != user.id:
