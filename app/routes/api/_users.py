@@ -20,7 +20,7 @@ import contextlib
 from app.core.activitypub import _broadcast_update_actor, _resolve_actor
 from app.core.activitypub._inbound_series import (
     maybe_sync_remote_series,
-    sync_remote_series_if_stale,
+    sync_remote_series,
 )
 from app.core.auth import get_current_user, require_active_auth
 from app.core.threads import spawn
@@ -104,26 +104,21 @@ def api_get_profile(request: Request, username: str, offset: int = 0, limit: int
             with contextlib.suppress(Exception):
                 spawn(_resolve_actor, actor_url)
 
-    # 원격 프로필을 처음 열 때는 시리즈가 비어 있을 수 있으므로,
-    # 첫 페이지 동기화를 요청 경로에서 한 번 수행해 초기 화면에 포함시킨다.
+    # 원격 프로필은 열 때마다 첫 페이지 시리즈를 동기화해,
+    # 첫 로딩/새로고침 모두 최신 시리즈 목록을 함께 반환한다.
     remote_id = None
-    has_series = True
     with get_session() as _pre:
         _profile = _pre.query(User).filter_by(username=username, is_remote=True).first()
         if _profile:
             remote_id = _profile.id
-            has_series = _pre.query(Novel.id).filter_by(
-                author_id=_profile.id, is_deleted=False
-            ).first() is not None
-    if remote_id is not None and not has_series:
-        sync_remote_series_if_stale(remote_id, max_pages=1)
+    if remote_id is not None:
+        sync_remote_series(remote_id, max_pages=1, timeout=3)
+        maybe_sync_remote_series(remote_id)
 
     with get_session() as s:
         profile = s.query(User).filter_by(username=username).first()
         if not profile:
             raise HTTPException(status_code=404, detail="User not found")
-        if profile.is_remote:
-            maybe_sync_remote_series(profile.id)
         is_deactivated = getattr(profile, 'is_deactivated', False) or False
         is_viewer_owner = user and profile.id == user.id
         if is_deactivated and not is_viewer_owner:

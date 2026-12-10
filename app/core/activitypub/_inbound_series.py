@@ -486,7 +486,7 @@ def handle_series_delete_object(object_id: str, actor_url: str) -> tuple[int, st
     return None
 
 
-def sync_remote_series(user_id: int, max_pages: int = 10) -> int:
+def sync_remote_series(user_id: int, max_pages: int = 10, timeout: int = 10) -> int:
     """원격 WRIT 유저의 공개/전체공개 시리즈 컬렉션을 동기화한다."""
     with get_session() as session:
         user = session.query(User).filter_by(id=user_id, is_remote=True).first()
@@ -497,7 +497,7 @@ def sync_remote_series(user_id: int, max_pages: int = 10) -> int:
     fetched = 0
     pages = 0
     while series_url and pages < max_pages:
-        data = _ap_fetch(series_url, signer)
+        data = _ap_fetch(series_url, signer, timeout=timeout)
         if not isinstance(data, dict):
             break
         items = data.get("orderedItems") or []
@@ -581,16 +581,6 @@ def fetch_remote_episode_content(episode_id: int) -> bool:
     if not isinstance(obj, dict) or not is_episode_object(obj):
         return False
     return _store_remote_episode(obj, novel_id, notify=False) is not None
-
-
-def sync_remote_series_if_stale(user_id: int, max_pages: int = 1) -> int:
-    """캐시가 오래됐을 때만 동기화한다. 첫 프로필 로딩의 동기 경로에서 사용."""
-    now = time.time()
-    last = _series_sync_cache.get(user_id, 0)
-    if now - last < _SERIES_SYNC_TTL:
-        return 0
-    _series_sync_cache[user_id] = now
-    return sync_remote_series(user_id, max_pages=max_pages)
 
 
 def maybe_sync_remote_series(user_id: int) -> None:
