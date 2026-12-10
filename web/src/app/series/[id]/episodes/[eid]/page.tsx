@@ -5,6 +5,7 @@ import { api, NovelData, EpisodeData } from "@/lib/api";
 import Icon from "@/components/Icon";
 import ShareButton from "@/components/ShareButton";
 import SharePostModal from "@/components/SharePostModal";
+import RemoteBadge from "@/components/RemoteBadge";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth";
 import { installCodeCopyButtons } from "@/lib/codeCopy";
@@ -248,6 +249,9 @@ export default function EpisodeDetailPage() {
         <h2>제 {episode.episode_number}화: {episode.title}</h2>
         <div className="episode-meta episode-meta-bottom">
           {isMine && episode.views !== undefined && <span><Icon name="eye" /> {episode.views}</span>}
+          {(episode.is_remote || novel.is_remote) && (
+            <RemoteBadge url={episode.remote_url || novel.remote_url || episode.ap_id} />
+          )}
           <span>{episode.created_at ? new Date(episode.created_at).toLocaleString("ko-KR") : ""}</span>
           <span><Icon name={episode.is_published ? "check" : "lock"} /> {episode.is_published ? "공개" : "비공개"}</span>
         </div>

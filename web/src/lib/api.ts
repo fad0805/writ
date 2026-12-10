@@ -310,6 +310,9 @@ export interface NovelData {
   author: User | null;
   author_id: number;
   is_sensitive?: boolean;
+  ap_id?: string;
+  remote_url?: string;
+  is_remote?: boolean;
 }
 
 export interface SearchResults {
@@ -371,6 +374,9 @@ export interface EpisodeData {
   page_mode: boolean;
   created_at: string | null;
   updated_at: string | null;
+  ap_id?: string;
+  remote_url?: string;
+  is_remote?: boolean;
 }
 
 export interface DeveloperToken {

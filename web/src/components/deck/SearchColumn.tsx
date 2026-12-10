@@ -5,6 +5,7 @@ import { api, type PostData, type SearchResults } from "@/lib/api";
 import PostCard from "@/components/PostCard";
 import Avatar from "@/components/Avatar";
 import Icon from "@/components/Icon";
+import RemoteBadge from "@/components/RemoteBadge";
 import { injectEmojis } from "@/lib/emojis";
 import { onTimelineStream } from "@/lib/timelineStream";
 import DeckColumnFrame from "./DeckColumnFrame";
@@ -213,7 +214,7 @@ export default function SearchColumn({
                     }
                     className="deck-search-novel"
                   >
-                    <strong>{n.title}</strong>
+                    <strong>{n.title} {n.is_remote && <RemoteBadge url={n.remote_url || n.ap_id} />}</strong>
                     <span>by {n.author?.display_name || n.author?.username || ""}</span>
                   </Link>
                 ))}

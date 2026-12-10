@@ -6,6 +6,7 @@ import Icon from "@/components/Icon";
 import InfiniteScroll from "@/components/InfiniteScroll";
 import ShareButton from "@/components/ShareButton";
 import SharePostModal from "@/components/SharePostModal";
+import RemoteBadge from "@/components/RemoteBadge";
 import Link from "next/link";
 import { hashColor } from "@/lib/avatar";
 import { useAuth } from "@/lib/auth";
@@ -205,6 +206,7 @@ export default function NovelDetailPage() {
           <span><Icon name="book" /> 총 {novel.episode_count}화</span>
           {isMine && typeof novel.total_views === 'number' && <span><Icon name="eye" /> 총 {novel.total_views}회 조회</span>}
           {isMine && typeof (novel as NovelWithFollowers).followers_count === 'number' && <span><Icon name="user" /> {(novel as NovelWithFollowers).followers_count}명 팔로우</span>}
+          {novel.is_remote && <RemoteBadge url={novel.remote_url || novel.ap_id} />}
           <span><Icon name={novel.visibility === "public" ? "globe" : novel.visibility === "unlisted" ? "eye" : "lock"} /> {novel.visibility === "public" ? "전체공개" : novel.visibility === "unlisted" ? "공개" : "비공개"}</span>
         </div>
         {novel.description && <p className="novel-description">{novel.description}</p>}
