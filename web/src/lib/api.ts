@@ -70,6 +70,19 @@ export function csrfHeaders(): Record<string, string> {
   return csrf ? { "X-CSRF-Token": csrf } : {};
 }
 
+export function actorUrlFromHandle(handle: string): string | null {
+  const normalized = handle.trim().replace(/^@/, "");
+  const match = normalized.match(/^([^@\s]+)@([^@\s]+)$/);
+  if (!match) return null;
+  const username = match[1];
+  const domain = match[2];
+  const host = domain.split(":")[0].toLowerCase();
+  const scheme = host === "localhost" || host === "127.0.0.1" || host.endsWith(".localhost")
+    ? "http"
+    : "https";
+  return `${scheme}://${domain}/users/${username}`;
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30000);

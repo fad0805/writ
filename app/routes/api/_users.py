@@ -84,6 +84,12 @@ def api_users_autocomplete(request: Request, q: str = Query("")):
         return {"users": [_user_json(u) for u in ordered]}
 
 
+def _remote_actor_url(remote_user: str, remote_domain: str) -> str:
+    host = remote_domain.split(":")[0].lower()
+    scheme = "http" if host in ("localhost", "127.0.0.1") or host.endswith(".localhost") else "https"
+    return f"{scheme}://{remote_domain}/users/{remote_user}"
+
+
 @users_router.get("/users/{username}")
 def api_get_profile(request: Request, username: str, offset: int = 0, limit: int = 10):
     user = get_current_user(request)
@@ -91,7 +97,7 @@ def api_get_profile(request: Request, username: str, offset: int = 0, limit: int
         parts = username.split("@")
         if len(parts) == 2:
             remote_user, remote_domain = parts
-            actor_url = f"https://{remote_domain}/@{remote_user}"
+            actor_url = _remote_actor_url(remote_user, remote_domain)
             with contextlib.suppress(Exception):
                 spawn(_resolve_actor, actor_url)
     with get_session() as s:

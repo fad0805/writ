@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, useRef, useCallback } from "react";
-import { api, csrfHeaders, PostData, NovelData, User, TagData } from "@/lib/api";
+import { api, actorUrlFromHandle, csrfHeaders, PostData, NovelData, User, TagData } from "@/lib/api";
 import PostCard from "@/components/PostCard";
 import Icon from "@/components/Icon";
 import Link from "next/link";
@@ -197,10 +197,10 @@ function ExploreContent() {
       return;
     }
     // @username@domain 형식 → 원격 유저 검색
-    const match = q.match(/^@?(\w+)@([\w.-]+)$/);
-    if (match) {
+    const actorUrl = actorUrlFromHandle(q);
+    if (actorUrl) {
       setLoading(true); setSearched(true); setPosts([]); setNovels([]); setUsers([]);
-      const form = new FormData(); form.append("url", `https://${match[2]}/users/${match[1]}`);
+      const form = new FormData(); form.append("url", actorUrl);
       try {
         const res = await fetch("/api/fetch-actor", { method: "POST", credentials: "include", body: form, headers: csrfHeaders() });
         if (res.ok) {
