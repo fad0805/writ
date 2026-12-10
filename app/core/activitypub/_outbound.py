@@ -15,9 +15,10 @@ from app.config.settings import BASE_URL, SECRET_KEY
 from app.core.federation import federation_allowed
 from app.core.threads import spawn
 from app.db.database import get_session
-from app.models import Follow, PendingDelivery, Post, User
+from app.models import Follow, PendingDelivery, Post, SeriesFollow, User
 from app.utils.crypto import get_private_key, sign_string
 from app.utils.http import validate_url
+from app.utils.to_ap_series import series_ap_id, series_key_id
 from app.utils.to_ap_serializer import to_ap_actor
 
 logger = logging.getLogger("writ.activitypub")
@@ -54,6 +55,37 @@ def _send_reject(inbox_url: str, activity_id: str, target: User, follower_actor_
         },
     }
     _post_to_inbox(inbox_url, reject, target)
+
+
+def _send_series_accept(
+    series,
+    activity_id: str,
+    follower_actor_url: str,
+    follower_inbox: str,
+    private_key: str,
+):
+    series_id = series_ap_id(series)
+    accept = {
+        "@context": "https://www.w3.org/ns/activitystreams",
+        "id": f"{series_id}#accepts/{activity_id.split('/')[-1]}",
+        "type": "Accept",
+        "actor": series_id,
+        "object": {
+            "id": activity_id,
+            "type": "Follow",
+            "actor": follower_actor_url,
+            "object": series_id,
+        },
+    }
+    _post_to_inbox(
+        follower_inbox,
+        accept,
+        None,
+        private_key=private_key,
+        actor_uri=series_id,
+        key_id=series_key_id(series),
+        sender_id=series.author_id,
+    )
 
 
 def _send_delete_post(post: Post, sender: User):
@@ -299,6 +331,30 @@ def broadcast_to_followers(user: User, activity: dict):
     _post_to_inboxes(_remote_follower_inboxes(user.id), activity, user)
 
 
+def _series_follower_inboxes(series_id: int) -> set[str]:
+    with get_session() as session:
+        follows = session.query(SeriesFollow).options(
+            selectinload(SeriesFollow.user)
+        ).filter(
+            SeriesFollow.novel_id == series_id,
+            SeriesFollow.accepted == True,
+            SeriesFollow.user.has(is_remote=True),
+        ).all()
+        inboxes = set()
+        for follow in follows:
+            user = follow.user
+            if not user:
+                continue
+            inbox = user.shared_inbox_url or user.inbox_url
+            if not inbox:
+                continue
+            domain = urlparse(inbox).hostname or ""
+            if not federation_allowed(domain):
+                continue
+            inboxes.add(inbox)
+    return inboxes
+
+
 def broadcast_to_followers_as(
     user_id: int,
     activity: dict,
@@ -306,10 +362,14 @@ def broadcast_to_followers_as(
     private_key: str,
     actor_uri: str,
     key_id: str | None = None,
+    series_id: int | None = None,
 ):
-    """작성자 팔로워에게 시리즈 액터 등 다른 액터 명의로 전달한다."""
+    """작성자 팔로워와 시리즈 팔로워에게 다른 액터 명의로 전달한다."""
+    inboxes = _remote_follower_inboxes(user_id)
+    if series_id is not None:
+        inboxes |= _series_follower_inboxes(series_id)
     _post_to_inboxes(
-        _remote_follower_inboxes(user_id),
+        inboxes,
         activity,
         None,
         private_key=private_key,

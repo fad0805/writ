@@ -18,6 +18,7 @@ from app.core.activitypub._inbound_common import (
 )
 from app.core.activitypub._inbound_series import (
     handle_series_delete_object,
+    handle_series_unfollow,
     handle_series_update_object,
     is_episode_object,
     is_series_object,
@@ -510,6 +511,8 @@ def _handle_undo(activity: dict) -> tuple[int, str]:
             return (200, "OK")
 
     if obj_type == "Follow":
+        if handle_series_unfollow(activity):
+            return (200, "Unfollowed series")
         actor_url = obj.get("actor", activity.get("actor", ""))
         object_url = obj.get("object", "")
         if isinstance(actor_url, list):

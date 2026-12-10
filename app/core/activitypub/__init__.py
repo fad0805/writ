@@ -79,6 +79,7 @@ from app.core.activitypub._outbound import (
     _send_delete_post,
     _send_flag,
     _send_reject,
+    _send_series_accept,
     _undo_like_activity,
     broadcast_to_followers,
     broadcast_to_followers_as,

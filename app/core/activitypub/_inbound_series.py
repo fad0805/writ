@@ -2,19 +2,26 @@
 
 import contextlib
 import datetime
+import json
 import logging
+import re
 import time
 import uuid
 from urllib.parse import urlparse
 
-from app.config.settings import BASE_URL
+from app.config.settings import SECRET_KEY
 from app.core.activitypub._fetch import _ap_fetch, _resolve_actor
 from app.core.activitypub._media import _cache_remote_media
+from app.core.activitypub._outbound import _send_series_accept
 from app.core.activitypub._utils import _get_instance_actor
+from app.core.push import send_push_to_user
 from app.core.threads import spawn
+from app.core.timeline_stream import broadcast_notif_sound, broadcast_refresh_notifs
 from app.db.database import get_session
-from app.models import Episode, Novel, SeriesFollow, User
+from app.models import Episode, Novel, Notification, SeriesFollow, User
 from app.utils.content_parser import _sanitize_html
+from app.utils.crypto import get_private_key
+from app.utils.to_ap_series import ensure_series_keypair, series_ap_id, series_key_id
 
 logger = logging.getLogger("writ.activitypub.series")
 
@@ -49,6 +56,28 @@ def _first_id(value) -> str:
     if isinstance(value, dict):
         value = value.get("id", "")
     return value if isinstance(value, str) else ""
+
+
+def find_local_series_by_ap_id(session, object_url: str) -> Novel | None:
+    """로컬 시리즈를 AP ID 또는 /series/{uuid} URL로 찾는다."""
+    if not object_url:
+        return None
+    series = session.query(Novel).filter_by(
+        ap_id=object_url,
+        is_remote=False,
+        is_deleted=False,
+    ).first()
+    if series:
+        return series
+    path = urlparse(object_url).path.rstrip("/")
+    match = re.fullmatch(r"/series/([^/]+)", path)
+    if not match:
+        return None
+    return session.query(Novel).filter_by(
+        uuid=match.group(1),
+        is_remote=False,
+        is_deleted=False,
+    ).first()
 
 
 def _date(value: str):
@@ -219,6 +248,7 @@ def _store_remote_episode(obj: dict, series_id: int) -> Episode | None:
             logger.warning("[EPISODE] owner mismatch: obj=%s series_author=%s", owner_url, series.author.remote_url)
             return None
         episode = session.query(Episode).filter_by(ap_id=episode_id).first()
+        created = episode is None
         if not episode:
             episode = Episode(
                 uuid=uuid.uuid4().hex,
@@ -255,8 +285,39 @@ def _store_remote_episode(obj: dict, series_id: int) -> Episode | None:
         if updated:
             episode.updated_at = updated
         session.commit()
+
+        notify_user_ids: list[int] = []
+        if created:
+            followers = session.query(SeriesFollow).join(
+                User, User.id == SeriesFollow.user_id
+            ).filter(
+                SeriesFollow.novel_id == series.id,
+                User.is_remote == False,
+            ).all()
+            for follow in followers:
+                session.add(Notification(
+                    user_id=follow.user_id,
+                    from_user_id=series.author_id,
+                    notification_type="new_episode",
+                    metadata_json=json.dumps({
+                        "novel_id": series.id,
+                        "novel_title": series.title,
+                        "episode_id": episode.id,
+                        "episode_number": episode.episode_number,
+                        "episode_title": episode.title,
+                    }, ensure_ascii=False),
+                ))
+                notify_user_ids.append(follow.user_id)
+            if followers:
+                session.commit()
         session.refresh(episode)
-        return episode
+
+    for user_id in notify_user_ids:
+        send_push_to_user(user_id, "new_episode", series.author.username, metadata={"novel_id": series.id})
+        broadcast_notif_sound(user_id)
+    if notify_user_ids:
+        broadcast_refresh_notifs()
+    return episode
 
 
 def _handle_series_create_object(obj: dict, actor_url: str) -> tuple[int, str]:
@@ -302,6 +363,88 @@ def handle_series_create(activity: dict) -> tuple[int, str]:
     return (400, "Not a series object")
 
 
+def handle_series_follow(activity: dict, series_id: int) -> tuple[int, str]:
+    """원격 사용자가 로컬 시리즈 액터를 팔로우한 경우."""
+    actor_url = _first_id(activity.get("actor"))
+    activity_id = activity.get("id", "")
+    if not actor_url:
+        return (400, "Missing actor")
+    with get_session() as session:
+        series = session.query(Novel).filter_by(
+            id=series_id,
+            is_remote=False,
+            is_deleted=False,
+        ).first()
+        if not series or series.visibility == "private":
+            return (404, "Series not found")
+        ensure_series_keypair(series, session)
+        session.commit()
+        session.refresh(series)
+        private_key = get_private_key(series, SECRET_KEY)
+
+    follower = _resolve_actor(actor_url)
+    if not follower:
+        return (404, "Follower not found")
+    follower_inbox = follower.shared_inbox_url or follower.inbox_url
+    follower_id = follower.id
+    if not follower_inbox:
+        return (400, "Follower has no inbox")
+
+    with get_session() as session:
+        series = session.query(Novel).get(series_id)
+        existing = session.query(SeriesFollow).filter_by(
+            user_id=follower_id,
+            novel_id=series_id,
+        ).first()
+        if not existing:
+            session.add(SeriesFollow(
+                user_id=follower_id,
+                novel_id=series_id,
+                accepted=True,
+                ap_activity_id=activity_id,
+            ))
+            session.commit()
+        elif not existing.accepted:
+            existing.accepted = True
+            existing.ap_activity_id = activity_id
+            session.commit()
+
+    with get_session() as session:
+        series = session.query(Novel).get(series_id)
+    if series:
+        _send_series_accept(
+            series,
+            activity_id,
+            actor_url,
+            follower_inbox,
+            private_key,
+        )
+    logger.info("[SERIES] remote follow series_id=%s follower=%s", series_id, actor_url)
+    return (200, "Followed series")
+
+
+def handle_series_unfollow(activity: dict) -> bool:
+    obj = activity.get("object", {})
+    if not isinstance(obj, dict) or obj.get("type") != "Follow":
+        return False
+    actor_url = _first_id(obj.get("actor")) or _first_id(activity.get("actor"))
+    object_url = _first_id(obj.get("object"))
+    if not actor_url or not object_url:
+        return False
+    with get_session() as session:
+        series = find_local_series_by_ap_id(session, object_url)
+        if not series:
+            return False
+        follower = session.query(User).filter_by(remote_url=actor_url, is_remote=True).first()
+        if follower:
+            session.query(SeriesFollow).filter_by(
+                user_id=follower.id,
+                novel_id=series.id,
+            ).delete()
+            session.commit()
+        return True
+
+
 def handle_series_update_object(obj: dict, actor_url: str) -> tuple[int, str]:
     if is_series_object(obj):
         return _handle_series_create_object(obj, actor_url)
@@ -315,6 +458,8 @@ def handle_series_delete_object(object_id: str, actor_url: str) -> tuple[int, st
         return None
     with get_session() as session:
         novel = session.query(Novel).filter_by(ap_id=object_id).first()
+        if not novel:
+            novel = find_local_series_by_ap_id(session, object_id)
         if novel:
             if novel.author and novel.author.remote_url and actor_url not in (novel.ap_id, novel.author.remote_url):
                 return (403, "Actor does not own this series")

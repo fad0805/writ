@@ -426,6 +426,59 @@ async def user_inbox(request: Request, username: str):
     return JSONResponse({"status": status_code, "message": message}, status_code=200)
 
 
+@router.post("/series/{uuid}/inbox")
+async def series_inbox(request: Request, uuid: str):
+    with get_session() as session:
+        series = session.query(Novel).filter_by(
+            uuid=uuid,
+            is_remote=False,
+            is_deleted=False,
+        ).first()
+        if not series or series.visibility == "private":
+            raise HTTPException(status_code=404, detail="Series not found")
+        author = session.query(User).get(series.author_id)
+        if not author:
+            raise HTTPException(status_code=404, detail="Author not found")
+        series_id = series_ap_id(series)
+
+    body, activity = await _parse_inbox_body(request)
+    actor_url = activity.get("actor", "")
+    if isinstance(actor_url, list):
+        actor_url = actor_url[0]
+
+    activity_id = activity.get("id", "")
+    if _is_activity_processed(activity_id):
+        return JSONResponse({"status": "ok", "message": "Already processed"}, status_code=200)
+    _inbox_rate_guard_ip(request)
+
+    request.state.sign_as_user = author
+    ok, _remote_actor = await _verify_signature_async(request, body, activity)
+    if not ok:
+        return JSONResponse({"status": "error", "message": "Invalid signature"}, status_code=401)
+    _inbox_rate_guard_actor(actor_url)
+
+    err = _validate_inbox_activity(activity)
+    if err:
+        return JSONResponse({"status": "error", "message": err[1]}, status_code=err[0])
+
+    atype = activity.get("type")
+    if atype == "Follow":
+        target = activity.get("object", "")
+        if isinstance(target, dict):
+            target = target.get("id", "")
+        if isinstance(target, str) and target != series_id:
+            return JSONResponse({"status": "error", "message": "Follow target mismatch"}, status_code=403)
+    elif atype != "Undo":
+        return JSONResponse({"status": "ok", "message": "Ignored"}, status_code=200)
+
+    token = _claim_activity(activity_id)
+    if token is None:
+        return JSONResponse({"status": "ok", "message": "Already processed"}, status_code=200)
+
+    status_code, message = await _run_claimed_activity(activity, activity_id, token)
+    return JSONResponse({"status": status_code, "message": message}, status_code=200)
+
+
 # ---------------------------------------------------------------------------
 # Activity dereference endpoints
 # ---------------------------------------------------------------------------

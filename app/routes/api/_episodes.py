@@ -331,7 +331,7 @@ def api_delete_episode(request: Request, novel_id: int, episode_id: int):
         s.flush()
         s.delete(episode)
         s.commit()
-    spawn_prepared(owner_id, prepared)
+    spawn_prepared(owner_id, prepared, series_id=novel_id)
     if media_urls:
         def _cleanup_episode_media(_urls=media_urls):
             try:

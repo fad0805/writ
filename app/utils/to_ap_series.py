@@ -81,6 +81,8 @@ def ensure_series_keypair(novel, session) -> None:
     """시리즈 액터 키가 없으면 생성한다."""
     if getattr(novel, "is_remote", False):
         return
+    if not getattr(novel, "ap_id", ""):
+        novel.ap_id = f"{BASE_URL}/series/{novel.uuid}"
     if getattr(novel, "private_key", None) and getattr(novel, "public_key", None):
         return
     private_key, public_key = generate_keypair()

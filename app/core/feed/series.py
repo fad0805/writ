@@ -23,7 +23,14 @@ from app.utils.to_ap_series import (
 logger = logging.getLogger("writ.feed.series")
 
 
-def _spawn(user_id: int, activity: dict, private_key: str, actor_uri: str, key_id: str):
+def _spawn(
+    user_id: int,
+    activity: dict,
+    private_key: str,
+    actor_uri: str,
+    key_id: str,
+    series_id: int | None = None,
+):
     spawn(
         broadcast_to_followers_as,
         user_id,
@@ -31,14 +38,19 @@ def _spawn(user_id: int, activity: dict, private_key: str, actor_uri: str, key_i
         private_key=private_key,
         actor_uri=actor_uri,
         key_id=key_id,
+        series_id=series_id,
     )
 
 
-def spawn_prepared(user_id: int, prepared: tuple[dict, str, str, str] | None):
+def spawn_prepared(
+    user_id: int,
+    prepared: tuple[dict, str, str, str] | None,
+    series_id: int | None = None,
+):
     if not prepared:
         return
     activity, private_key, actor_uri, key_id = prepared
-    _spawn(user_id, activity, private_key, actor_uri, key_id)
+    _spawn(user_id, activity, private_key, actor_uri, key_id, series_id=series_id)
 
 
 def prepare_series_delete(session, novel: Novel) -> tuple[dict, str, str, str] | None:
@@ -98,7 +110,7 @@ def broadcast_series_create(user_id: int, novel_id: int):
         if not signing:
             return
         activity = to_ap_create_series(novel)
-    _spawn(user_id, activity, signing["private_key"], signing["actor_uri"], signing["key_id"])
+    _spawn(user_id, activity, signing["private_key"], signing["actor_uri"], signing["key_id"], series_id=novel_id)
 
 
 def broadcast_series_update(user_id: int, novel_id: int):
@@ -110,7 +122,7 @@ def broadcast_series_update(user_id: int, novel_id: int):
         if not signing:
             return
         activity = to_ap_update_series(novel)
-    _spawn(user_id, activity, signing["private_key"], signing["actor_uri"], signing["key_id"])
+    _spawn(user_id, activity, signing["private_key"], signing["actor_uri"], signing["key_id"], series_id=novel_id)
 
 
 def broadcast_series_delete(user_id: int, novel_id: int):
@@ -122,7 +134,7 @@ def broadcast_series_delete(user_id: int, novel_id: int):
         if not signing:
             return
         activity = to_ap_delete_series(novel)
-    _spawn(user_id, activity, signing["private_key"], signing["actor_uri"], signing["key_id"])
+    _spawn(user_id, activity, signing["private_key"], signing["actor_uri"], signing["key_id"], series_id=novel_id)
 
 
 def broadcast_episode_create(user_id: int, episode_id: int):
@@ -137,7 +149,7 @@ def broadcast_episode_create(user_id: int, episode_id: int):
         if not signing:
             return
         activity = to_ap_create_episode(episode)
-    _spawn(user_id, activity, signing["private_key"], signing["actor_uri"], signing["key_id"])
+    _spawn(user_id, activity, signing["private_key"], signing["actor_uri"], signing["key_id"], series_id=episode.novel_id)
 
 
 def broadcast_episode_update(user_id: int, episode_id: int):
@@ -152,7 +164,7 @@ def broadcast_episode_update(user_id: int, episode_id: int):
         if not signing:
             return
         activity = to_ap_update_episode(episode)
-    _spawn(user_id, activity, signing["private_key"], signing["actor_uri"], signing["key_id"])
+    _spawn(user_id, activity, signing["private_key"], signing["actor_uri"], signing["key_id"], series_id=episode.novel_id)
 
 
 def broadcast_episode_delete(user_id: int, episode_id: int):
@@ -167,4 +179,4 @@ def broadcast_episode_delete(user_id: int, episode_id: int):
         if not signing:
             return
         activity = to_ap_delete_episode(episode)
-    _spawn(user_id, activity, signing["private_key"], signing["actor_uri"], signing["key_id"])
+    _spawn(user_id, activity, signing["private_key"], signing["actor_uri"], signing["key_id"], series_id=episode.novel_id)

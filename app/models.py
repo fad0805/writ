@@ -149,6 +149,8 @@ class SeriesFollow(Base):
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     novel_id = Column(Integer, ForeignKey("novels.id"), nullable=False, index=True)
+    accepted = Column(Boolean, default=True, nullable=False, server_default="1")
+    ap_activity_id = Column(String(1024), default="")
     created_at = Column(DateTime(timezone=True), default=now)
 
     user = relationship("User", lazy="selectin")

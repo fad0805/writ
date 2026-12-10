@@ -9,13 +9,14 @@ import app.core.feed.series as series_mod
 def sent(monkeypatch):
     calls = []
 
-    def fake_broadcast(user_id, activity, *, private_key, actor_uri, key_id=None):
+    def fake_broadcast(user_id, activity, *, private_key, actor_uri, key_id=None, series_id=None):
         calls.append({
             "user_id": user_id,
             "activity": activity,
             "private_key": private_key,
             "actor_uri": actor_uri,
             "key_id": key_id,
+            "series_id": series_id,
         })
 
     monkeypatch.setattr(series_mod, "broadcast_to_followers_as", fake_broadcast)
@@ -53,6 +54,7 @@ def test_public_series_create_edit_delete_federates(client, auth_cookie, sent):
     assert sent[0]["actor_uri"] == sent[0]["activity"]["actor"]
     assert sent[0]["key_id"].endswith("#main-key")
     assert sent[0]["private_key"]
+    assert sent[0]["series_id"] == novel_id
 
     client.post(f"/api/series/{novel_id}/edit", data={"title": "Updated"}, cookies=cookie)
     assert sent[-1]["activity"]["type"] == "Update"
@@ -88,6 +90,7 @@ def test_episode_create_edit_unpublish_delete_federates(client, auth_cookie, sen
     episode_id = _create_episode(client, cookie, novel_id, True)
     assert sent[-1]["activity"]["type"] == "Create"
     assert sent[-1]["activity"]["object"]["type"] == "Episode"
+    assert sent[-1]["series_id"] == novel_id
 
     client.post(
         f"/api/series/{novel_id}/episodes/{episode_id}/edit",
