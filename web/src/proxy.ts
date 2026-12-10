@@ -31,6 +31,10 @@ function buildCsp(nonce: string, isDev: boolean): string {
   ].join("; ");
 }
 
+export function isSeriesActorPath(pathname: string): boolean {
+  return /^\/series\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\/.*)?$/i.test(pathname);
+}
+
 export function proxy(request: NextRequest) {
   const accept = request.headers.get("accept") || "";
   const { pathname } = request.nextUrl;
@@ -45,6 +49,12 @@ export function proxy(request: NextRequest) {
     if (pathname.match(/^\/@[\w-]+$/)) {
       return NextResponse.rewrite(new URL(`${API_HOST}/users/${pathname.slice(2)}`, request.url));
     }
+  }
+
+  // 시리즈 액터/컬렉션은 UUID 경로만 API로 보낸다.
+  // 사람이 보는 /series/{numeric} 경로는 기존 Next.js 페이지가 처리한다.
+  if (isSeriesActorPath(pathname)) {
+    return NextResponse.rewrite(new URL(`${API_HOST}${pathname}`, request.url));
   }
 
   const bytes = crypto.getRandomValues(new Uint8Array(16));
