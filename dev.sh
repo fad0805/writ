@@ -12,50 +12,10 @@ NC='\033[0m'
 VENV_DIR="$ROOT_DIR/venv"
 PYTHON="$VENV_DIR/bin/python3"
 
-_find_base_python() {
-  if [ -n "${PYTHON_BIN:-}" ]; then
-    echo "$PYTHON_BIN"
-    return 0
-  fi
-  local candidate
-  for candidate in python3.13 python3.12 python3.11 python3.10 python3; do
-    if command -v "$candidate" >/dev/null 2>&1 &&
-      "$candidate" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
-      echo "$candidate"
-      return 0
-    fi
-  done
-  # pyenv가 있으면 설치된 3.10+ 인터프리터를 직접 찾는다.
-  if command -v pyenv >/dev/null 2>&1; then
-    local pyenv_root version_dir
-    pyenv_root=$(pyenv root 2>/dev/null || true)
-    if [ -n "$pyenv_root" ]; then
-      for version_dir in "$pyenv_root"/versions/3.1[0-9].* "$pyenv_root"/versions/3.[2-9][0-9].*; do
-        if [ -x "$version_dir/bin/python3" ]; then
-          echo "$version_dir/bin/python3"
-          return 0
-        fi
-      done
-    fi
-  fi
-  return 1
-}
-
 # Backend setup
-if [ -d "$VENV_DIR" ] &&
-  ! "$PYTHON" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
-  echo -e "${YELLOW}[setup]${NC} 기존 venv가 Python 3.10 미만 → 재생성합니다."
-  rm -rf "$VENV_DIR"
-fi
-
 if [ ! -d "$VENV_DIR" ]; then
-  if ! BASE_PYTHON="$(_find_base_python)"; then
-    echo -e "${RED}[setup]${NC} Python 3.10 이상을 찾지 못했습니다." >&2
-    echo -e "${RED}[setup]${NC} PYTHON_BIN=/path/to/python3.12 ./dev.sh 처럼 지정해 주세요." >&2
-    exit 1
-  fi
-  echo -e "${YELLOW}[setup]${NC} venv 없음 → 생성 중... ($BASE_PYTHON)"
-  "$BASE_PYTHON" -m venv "$VENV_DIR"
+  echo -e "${YELLOW}[setup]${NC} venv 없음 → 생성 중..."
+  python3 -m venv "$VENV_DIR"
 fi
 
 echo -e "${YELLOW}[setup]${NC} Python 의존성 확인 중..."
