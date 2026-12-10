@@ -221,6 +221,25 @@ def test_remote_profile_shows_synced_series(client, make_user, monkeypatch):
     assert "Remote Series" in {n["title"] for n in r.json()["novels"]}
 
 
+def test_remote_profile_first_load_syncs_series(client, make_user, monkeypatch):
+    remote = _make_remote_user(make_user)
+    owner_url = remote.remote_url
+    series_id = "https://remote.test/series/first-load"
+    inbound_series._series_sync_cache.clear()
+
+    def fake_ap_fetch(url, signer):
+        return {
+            "type": "OrderedCollectionPage",
+            "orderedItems": [_series_obj(owner_url, series_id)],
+            "next": None,
+        }
+
+    monkeypatch.setattr(inbound_series, "_ap_fetch", fake_ap_fetch)
+    r = client.get(f"/api/users/{remote.username}")
+    assert r.status_code == 200
+    assert "Remote Series" in {n["title"] for n in r.json()["novels"]}
+
+
 def test_sync_remote_series_episodes_and_fetch_content(make_user, monkeypatch):
     remote = _make_remote_user(make_user)
     owner_url = remote.remote_url
