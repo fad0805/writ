@@ -76,11 +76,13 @@ export default function NovelDetailPage() {
     const id = Number(Array.isArray(params.id) ? params.id[0] : params.id);
     if (isNaN(id)) return;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
     setEpisodes([]);
     setEpisodesOffset(0);
     setEpisodesHasMore(false);
     api.getNovel(id, EPISODE_PAGE_SIZE, 0)
       .then((d) => {
+        if (cancelled) return;
         setNovel(d.novel);
         setEpisodes(d.episodes);
         setEpisodesOffset(d.episodes.length);
@@ -93,7 +95,7 @@ export default function NovelDetailPage() {
           retryTimer = setTimeout(() => {
             api.getNovel(id, EPISODE_PAGE_SIZE, 0)
               .then((nd) => {
-                if (nd.episodes.length === 0) return;
+                if (cancelled || nd.episodes.length === 0) return;
                 setEpisodes(nd.episodes);
                 setEpisodesOffset(nd.episodes.length);
                 setEpisodesHasMore(nd.episodes_has_more);
@@ -102,7 +104,7 @@ export default function NovelDetailPage() {
           }, 1500);
         }
       })
-      .catch(() => setLoading(false));
+      .catch(() => { if (!cancelled) setLoading(false); });
     if (user) {
       fetch("/api/mutes/series", { credentials: "include" })
         .then((r) => r.json())
@@ -115,6 +117,7 @@ export default function NovelDetailPage() {
       .then((list) => setPinnedNotices(list as NoticeData[]))
       .catch(() => {});
     return () => {
+      cancelled = true;
       clearTimeout(pinnedTimer);
       if (retryTimer) clearTimeout(retryTimer);
     };
