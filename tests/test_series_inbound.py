@@ -261,6 +261,35 @@ def test_remote_profile_refresh_updates_existing_series(client, make_user, monke
     assert "New Series" in {n["title"] for n in r.json()["novels"]}
 
 
+def test_remote_profile_refresh_fetches_new_series(client, make_user, monkeypatch):
+    remote = _make_remote_user(make_user)
+    owner_url = remote.remote_url
+    series_id = "https://remote.test/series/refresh-new"
+    series2_id = "https://remote.test/series/refresh-new-2"
+    inbound_series._series_sync_cache.clear()
+    monkeypatch.setattr(inbound_series, "spawn", lambda *args, **kwargs: None)
+
+    items = [_series_obj(owner_url, series_id)]
+    monkeypatch.setattr(
+        inbound_series,
+        "_ap_fetch",
+        lambda url, signer, **kwargs: {
+            "type": "OrderedCollectionPage",
+            "orderedItems": items,
+            "next": None,
+        },
+    )
+
+    r1 = client.get(f"/api/users/{remote.username}")
+    assert r1.status_code == 200
+    assert {n["title"] for n in r1.json()["novels"]} == {"Remote Series"}
+
+    items.append({**_series_obj(owner_url, series2_id), "name": "Second Series"})
+    r2 = client.get(f"/api/users/{remote.username}")
+    assert r2.status_code == 200
+    assert {n["title"] for n in r2.json()["novels"]} == {"Remote Series", "Second Series"}
+
+
 def test_sync_remote_series_episodes_and_fetch_content(make_user, monkeypatch):
     remote = _make_remote_user(make_user)
     owner_url = remote.remote_url
