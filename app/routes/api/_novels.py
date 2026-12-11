@@ -226,13 +226,16 @@ def api_unpin_series(request: Request, novel_id: int):
 
 
 @novels_router.get("/series")
-def api_novels(request: Request, limit: int = Query(12, le=100), offset: int = Query(0)):
+def api_novels(request: Request, limit: int = Query(12, le=100), offset: int = Query(0),
+               scope: str = Query("local")):
     with get_session() as s:
-        q = _apply_latest_activity_order(
-            s.query(Novel).options(*_NOVEL_LIST_LOAD_OPTIONS).filter_by(
-                is_published=True, visibility="public", is_remote=False, is_deleted=False
-            ), s
+        q = s.query(Novel).options(*_NOVEL_LIST_LOAD_OPTIONS).filter_by(
+            is_published=True, visibility="public", is_deleted=False
         )
+        # local: 이 서버에서 만든 시리즈만, federated: 원격 시리즈까지 포함
+        if scope != "federated":
+            q = q.filter(Novel.is_remote == False)
+        q = _apply_latest_activity_order(q, s)
         raw = q.offset(offset).limit(limit + 1).all()
         has_more = len(raw) > limit
         return {"novels": _novels_json(s, raw[:limit]), "has_more": has_more}

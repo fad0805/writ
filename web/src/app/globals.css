@@ -4376,6 +4376,40 @@ input[type="checkbox"] {
   font-weight: 500;
 }
 
+.series-scope-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 4px;
+}
+.series-scope-tab {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.85em;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.series-scope-tab:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+}
+.series-scope-tab.active {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
 .series-filter-tabs {
   display: none;
   gap: 4px;
