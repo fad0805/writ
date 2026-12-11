@@ -35,10 +35,17 @@ function refreshInterval(createdAt: string | null): number {
 }
 
 /** 작성 시각만 갱신하는 작은 컴포넌트 — 카드 전체가 다시 렌더링되지 않는다. */
-export default React.memo(function PostTime({ createdAt, href }: { createdAt: string | null; href: string }) {
+export default React.memo(function PostTime({ createdAt, href, external = false }: { createdAt: string | null; href: string; external?: boolean }) {
   const interval = refreshInterval(createdAt);
   const now = useNow(interval || 60_000, interval > 0);
   const text = formatPostTime(createdAt, now);
   if (!text) return null;
+  if (external) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer" className="no-underline" style={{ color: "inherit" }}>
+        {text}
+      </a>
+    );
+  }
   return <Link href={href} className="no-underline" style={{ color: "inherit" }}>{text}</Link>;
 });

@@ -354,6 +354,7 @@ export default function PostDetailView({
         <PostCard
           post={post}
           current={!compact}
+          remoteOriginalNewTab={compact}
           hideContext
           selected={compact && post.id === selectedPostId}
           onUpdate={load}

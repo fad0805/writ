@@ -31,7 +31,7 @@ const RewriteModal = dynamic(() => import("./RewriteModal"), { ssr: false });
 
 const EMPTY_REACTION_EMOJIS: Record<string, string> = {};
 
-const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onReply, current, hideContext, selected, readonly, mentionBy }: { post: PostData; onUpdate?: (post: PostData, updated?: PostData) => void; onDelete?: (post: PostData) => void; onReply?: (newPost?: PostData) => void; current?: boolean; hideContext?: boolean; selected?: boolean; readonly?: boolean; mentionBy?: User | null }) {
+const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onReply, current, hideContext, selected, readonly, mentionBy, remoteOriginalNewTab }: { post: PostData; onUpdate?: (post: PostData, updated?: PostData) => void; onDelete?: (post: PostData) => void; onReply?: (newPost?: PostData) => void; current?: boolean; hideContext?: boolean; selected?: boolean; readonly?: boolean; mentionBy?: User | null; remoteOriginalNewTab?: boolean }) {
   const router = useRouter();
   const { user: currentUser } = useAuth();
   const rewrite = useRewrite();
@@ -394,7 +394,10 @@ const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onRepl
     : (post.number ? `/@${post.author.username}/${post.number}` : `/post/${post.id}`);
 
   // 상세 페이지(current)에서 리모트 글의 작성시간을 누르면 원본(리모트) 링크로 이동
-  const timeHref = current && post.author.is_remote && remoteUrl ? remoteUrl : postHref;
+  const remoteOriginalLink = !!(post.author.is_remote && remoteUrl && (current || remoteOriginalNewTab));
+  const timeHref = remoteOriginalLink ? remoteUrl : postHref;
+  // 덱 상세에서는 원본 페이지를 새 탭으로 연다.
+  const timeHrefExternal = remoteOriginalLink && !!remoteOriginalNewTab;
 
   const handleTogglePin = () => {
     const newPinned = !pinned;
@@ -472,7 +475,7 @@ const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onRepl
             <Icon name="mention" size={12} /> <Link href={`/@${mentionBy.username}`}><span dangerouslySetInnerHTML={{ __html: sanitizeName(renderCustomEmojisWithOverrides(mentionBy.display_name || mentionBy.username, emojiList, postEmojis, 14)) }} /></Link>님이 멘션
           </div>
         )}
-        <PostHeader post={post} emojiList={emojiList} postEmojis={postEmojis} postHref={postHref} timeHref={timeHref} onShowEdits={() => setShowEdits(true)} />
+        <PostHeader post={post} emojiList={emojiList} postEmojis={postEmojis} postHref={postHref} timeHref={timeHref} timeHrefExternal={timeHrefExternal} onShowEdits={() => setShowEdits(true)} />
         {!hideContext && post.reply_context && (
           <ReplyContextBox post={post} emojiList={emojiList} postEmojis={postEmojis} />
         )}
