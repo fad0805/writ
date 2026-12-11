@@ -1,17 +1,27 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { api, TagData } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import Icon from "@/components/Icon";
 
 export default function FollowedTagsPage() {
+  const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const [tags, setTags] = useState<TagData[]>([]);
   const [loadedUserId, setLoadedUserId] = useState<number | null>(null);
   const [busyName, setBusyName] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
 
   const loading = user ? loadedUserId !== user.id : false;
+
+  const searchTag = (event: React.FormEvent) => {
+    event.preventDefault();
+    const tag = query.trim().replace(/^#+/, "");
+    if (!tag) return;
+    router.push(`/tags/${encodeURIComponent(tag)}`);
+  };
 
   useEffect(() => {
     if (authLoading || !user) return;
@@ -46,8 +56,23 @@ export default function FollowedTagsPage() {
 
   return (
     <div className="tag-page-layout">
-      <div className="page-header">
+      <div className="page-header tag-follow-header">
         <h2><Icon name="tag" /> 팔로우 태그</h2>
+        <form className="tag-follow-search" onSubmit={searchTag}>
+          <Icon name="search" size={14} />
+          <input
+            type="text"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="태그 검색"
+            aria-label="태그 검색"
+          />
+          {query && (
+            <button type="button" onClick={() => setQuery("")} aria-label="검색어 지우기">
+              <Icon name="x" size={12} />
+            </button>
+          )}
+        </form>
       </div>
       {authLoading || loading ? (
         <p className="empty-state">로딩 중...</p>
