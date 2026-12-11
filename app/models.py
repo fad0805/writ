@@ -73,6 +73,7 @@ class User(Base):
     show_badge = Column(Boolean, default=False)
     is_bot = Column(Boolean, default=False)
     deck_mode = Column(Boolean, default=False)
+    supports_series = Column(Boolean, default=False, nullable=False, server_default="0")
     display_handle = Column(String(64), default="")
     follow_list_visibility = Column(String(16), default="public")
     deck_columns = Column(JSON)
@@ -149,6 +150,8 @@ class SeriesFollow(Base):
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     novel_id = Column(Integer, ForeignKey("novels.id"), nullable=False, index=True)
+    accepted = Column(Boolean, default=True, nullable=False, server_default="1")
+    ap_activity_id = Column(String(1024), default="")
     created_at = Column(DateTime(timezone=True), default=now)
 
     user = relationship("User", lazy="selectin")
@@ -382,6 +385,15 @@ class Novel(Base):
     is_published = Column(Boolean, default=True)
     is_sensitive = Column(Boolean, default=False)
     visibility = Column(String(16), default="public", nullable=False)
+    # ActivityPub federation
+    ap_id = Column(String(1024), unique=True, nullable=True)
+    remote_url = Column(String(1024), default="")
+    is_remote = Column(Boolean, default=False, nullable=False, server_default="0")
+    is_deleted = Column(Boolean, default=False, nullable=False, server_default="0")
+    fetched_at = Column(DateTime(timezone=True), nullable=True)
+    # 시리즈 액터 서명용 키 (원격 시리즈는 비어 있음)
+    private_key = Column(Text, nullable=True)
+    public_key = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), default=now)
     updated_at = Column(DateTime(timezone=True), default=now, onupdate=now)
 
@@ -443,6 +455,12 @@ class Episode(Base):
     views = Column(Integer, default=0)
     is_published = Column(Boolean, default=True)
     page_mode = Column(Boolean, default=False)
+    # ActivityPub federation
+    ap_id = Column(String(1024), unique=True, nullable=True)
+    remote_url = Column(String(1024), default="")
+    is_remote = Column(Boolean, default=False, nullable=False, server_default="0")
+    is_deleted = Column(Boolean, default=False, nullable=False, server_default="0")
+    fetched_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=now)
     updated_at = Column(DateTime(timezone=True), default=now, onupdate=now)
 
@@ -803,6 +821,8 @@ class PendingDelivery(Base):
     inbox_url = Column(String(512), nullable=False)
     activity_json = Column(Text, nullable=False)
     sender_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    # 시리즈 액터처럼 실제 서명 액터가 sender와 다를 때 사용한다.
+    actor_uri = Column(String(1024), default="")
     status = Column(String(16), default="pending")  # pending, failed
     attempts = Column(Integer, default=0)
     last_error = Column(Text, default="")

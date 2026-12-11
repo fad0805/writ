@@ -1,6 +1,10 @@
 import logging
 
 from app.core.activitypub._fetch import _resolve_actor
+from app.core.activitypub._inbound_series import (
+    find_local_series_by_ap_id,
+    handle_series_follow,
+)
 from app.core.activitypub._outbound import _send_accept
 from app.core.push import send_push_to_user
 from app.core.timeline_stream import broadcast_notif_sound, broadcast_refresh_notifs
@@ -20,6 +24,11 @@ def _handle_follow(activity: dict) -> tuple[int, str]:
     raw_object = activity.get("object", "")
     object_url = raw_object if isinstance(raw_object, str) else raw_object.get("id", "")
     activity_id = activity.get("id", "")
+
+    with get_session() as s:
+        series = find_local_series_by_ap_id(s, object_url)
+    if series:
+        return handle_series_follow(activity, series.id)
 
     local_username = parse_username_from_url(object_url)
 

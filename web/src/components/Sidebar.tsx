@@ -8,6 +8,7 @@ import Icon from "./Icon";
 import Avatar from "./Avatar";
 import AccountSwitcher from "./AccountSwitcher";
 import { subscribeAnnouncementStatus, refreshAnnouncementStatus } from "@/lib/announcements";
+import { csrfHeaders } from "@/lib/api";
 import { storageGet } from "@/lib/storage";
 
 function NavItem({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {
@@ -274,14 +275,14 @@ export default function Sidebar({ deckCollapsed = false, onToggleDeckCollapse }:
           if (q.includes("/@") && !hasPostId) {
             try {
               const form = new FormData(); form.append("url", q);
-              const res = await fetch("/api/fetch-actor", { method: "POST", credentials: "include", body: form });
+              const res = await fetch("/api/fetch-actor", { method: "POST", credentials: "include", body: form, headers: csrfHeaders() });
               if (res.ok) { const d = await res.json(); setSidebarQ(""); router.push(`/@${d.username}`); return; }
             } catch {}
             toExplore();
           } else {
             try {
               const form = new FormData(); form.append("url", q);
-              const res = await fetch("/api/fetch-post", { method: "POST", credentials: "include", body: form });
+              const res = await fetch("/api/fetch-post", { method: "POST", credentials: "include", body: form, headers: csrfHeaders() });
               if (res.ok) { const d = await res.json(); setSidebarQ(""); if (d.type === "user" && d.redirect) { router.push(d.redirect); } else { router.push(d.number ? `/@${d.author.username}/${d.number}` : `/post/${d.id}`); } return; }
             } catch {}
             toExplore();

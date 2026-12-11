@@ -12,11 +12,26 @@ from app.utils.image import guard_image
 
 guard_image()
 
+from app.config.settings import BASE_URL, SECRET_KEY
+from app.core.activitypub import _post_to_inbox
+from app.core.activitypub._inbound_series import (
+    maybe_sync_remote_series_episodes,
+    sync_remote_series_episodes,
+)
 from app.core.auth import get_current_user, require_active_auth, require_auth
+from app.core.feed.series import (
+    broadcast_series_create,
+    broadcast_series_delete,
+    broadcast_series_update,
+    prepare_series_delete,
+    spawn_prepared,
+)
 from app.db.database import get_session
 from app.models import Episode, Novel, Post, SeriesFollow, SeriesNotice, Tag, User, novel_tags
 from app.routes.api._episode_serializer import EPISODE_SUMMARY_COLUMNS, _episode_json
 from app.serializers import _user_json
+from app.core.threads import spawn
+from app.utils.crypto import get_private_key
 from app.utils.datetime import _fmt_dt
 from app.utils.storage import get_storage
 from app.utils.upload import _validate_upload
@@ -141,6 +156,9 @@ def _novel_json(n, s=None, _followers_map=None, _episode_meta=None, _authors_map
         "visibility": n.visibility or "public",
         "created_at": _fmt_dt(n.created_at),
         "updated_at": _fmt_dt(n.updated_at),
+        "ap_id": n.ap_id or "",
+        "remote_url": n.remote_url or "",
+        "is_remote": bool(getattr(n, "is_remote", False)),
         "author": author,
         "author_id": n.author_id,
     }
@@ -208,11 +226,16 @@ def api_unpin_series(request: Request, novel_id: int):
 
 
 @novels_router.get("/series")
-def api_novels(request: Request, limit: int = Query(12, le=100), offset: int = Query(0)):
+def api_novels(request: Request, limit: int = Query(12, le=100), offset: int = Query(0),
+               scope: str = Query("local")):
     with get_session() as s:
-        q = _apply_latest_activity_order(
-            s.query(Novel).options(*_NOVEL_LIST_LOAD_OPTIONS).filter_by(is_published=True, visibility="public"), s
+        q = s.query(Novel).options(*_NOVEL_LIST_LOAD_OPTIONS).filter_by(
+            is_published=True, visibility="public", is_deleted=False
         )
+        # local: 이 서버에서 만든 시리즈만, federated: 원격 시리즈까지 포함
+        if scope != "federated":
+            q = q.filter(Novel.is_remote == False)
+        q = _apply_latest_activity_order(q, s)
         raw = q.offset(offset).limit(limit + 1).all()
         has_more = len(raw) > limit
         return {"novels": _novels_json(s, raw[:limit]), "has_more": has_more}
@@ -223,7 +246,7 @@ def api_my_novels(request: Request, limit: int = Query(12, le=100), offset: int 
     user = require_auth(request)
     with get_session() as s:
         q = _apply_latest_activity_order(
-            s.query(Novel).options(*_NOVEL_LIST_LOAD_OPTIONS).filter_by(author_id=user.id), s
+            s.query(Novel).options(*_NOVEL_LIST_LOAD_OPTIONS).filter_by(author_id=user.id, is_deleted=False), s
         )
         total = q.count()
         raw = q.offset(offset).limit(limit).all()
@@ -241,7 +264,7 @@ def api_followed_novels(request: Request, limit: int = Query(12, le=100), offset
         q = _apply_latest_activity_order(
             s.query(Novel)
             .options(*_NOVEL_LIST_LOAD_OPTIONS)
-            .filter(Novel.id.in_(follow_ids), Novel.is_published == True),
+            .filter(Novel.id.in_(follow_ids), Novel.is_published == True, Novel.is_deleted == False),
             s,
         )
         total = q.count()
@@ -301,16 +324,23 @@ def api_create_novel(request: Request, title: str = Form(...), description: str 
                       cover_image=cover_url, number=novel_number, is_sensitive=is_sensitive)
         s.add(novel)
         s.flush()
+        novel.ap_id = f"{BASE_URL}/series/{novel.uuid}"
         _sync_tags(novel, s)
         nid = novel.id
         s.commit()
+    if visibility != "private":
+        broadcast_series_create(user.id, nid)
     return {"ok": True, "novel_id": nid}
 
 
 def _episode_page(s, novel_id: int, is_mine: bool, limit: int, offset: int):
     """시리즈 상세용 에피소드 한 페이지와 전체 개수를 조회한다."""
-    query = s.query(*EPISODE_SUMMARY_COLUMNS).filter(Episode.novel_id == novel_id)
-    count_query = s.query(func.count(Episode.id)).filter(Episode.novel_id == novel_id)
+    query = s.query(*EPISODE_SUMMARY_COLUMNS).filter(
+        Episode.novel_id == novel_id, Episode.is_deleted == False
+    )
+    count_query = s.query(func.count(Episode.id)).filter(
+        Episode.novel_id == novel_id, Episode.is_deleted == False
+    )
     if not is_mine:
         query = query.filter(Episode.is_published == True)
         count_query = count_query.filter(Episode.is_published == True)
@@ -337,11 +367,13 @@ def api_get_novel(
     user = get_current_user(request)
     with get_session() as s:
         # Novel.episodes는 selectin 관계라 그대로 두면 본문까지 전부 읽는다.
-        novel = s.query(Novel).options(noload(Novel.episodes)).filter_by(id=novel_id).first()
+        novel = s.query(Novel).options(noload(Novel.episodes)).filter_by(id=novel_id, is_deleted=False).first()
         if not novel:
             raise HTTPException(status_code=404, detail="Novel not found")
         if novel.visibility == "private" and (not user or novel.author_id != user.id):
             raise HTTPException(status_code=404, detail="Novel not found")
+        if novel.is_remote:
+            maybe_sync_remote_series_episodes(novel.id)
         if not user and novel.visibility in ("public", "unlisted"):
             pass
         is_mine = user.id == novel.author_id if user else False
@@ -373,11 +405,13 @@ def api_get_novel_episodes(
     """시리즈 상세의 '더 보기'용 에피소드 페이지."""
     user = get_current_user(request)
     with get_session() as s:
-        novel = s.query(Novel).filter_by(id=novel_id).first()
+        novel = s.query(Novel).filter_by(id=novel_id, is_deleted=False).first()
         if not novel:
             raise HTTPException(status_code=404, detail="Novel not found")
         if novel.visibility == "private" and (not user or novel.author_id != user.id):
             raise HTTPException(status_code=404, detail="Novel not found")
+        if novel.is_remote:
+            maybe_sync_remote_series_episodes(novel.id)
         is_mine = user.id == novel.author_id if user else False
         episodes, total, has_more = _episode_page(s, novel_id, is_mine, limit, offset)
         return {
@@ -392,26 +426,83 @@ def api_get_novel_episodes(
 @novels_router.post("/series/{novel_id}/follow")
 def api_follow_novel(request: Request, novel_id: int):
     user = require_active_auth(request)
+    follow_payload = None
     with get_session() as s:
-        novel = s.query(Novel).filter_by(id=novel_id).first()
+        novel = s.query(Novel).filter_by(id=novel_id, is_deleted=False).first()
         if not novel:
             raise HTTPException(status_code=404, detail="Novel not found")
         if novel.visibility == "private" and novel.author_id != user.id:
             raise HTTPException(status_code=404, detail="Novel not found")
         existing = s.query(SeriesFollow).filter_by(user_id=user.id, novel_id=novel.id).first()
         if not existing:
-            sf = SeriesFollow(user_id=user.id, novel_id=novel.id)
-            s.add(sf)
+            activity_id = ""
+            if novel.is_remote:
+                if not novel.ap_id:
+                    raise HTTPException(status_code=400, detail="Remote series is not dereferenceable")
+                activity_id = f"{user.actor_uri()}/follows/series/{novel.id}/{uuid4().hex}"
+                activity = {
+                    "@context": "https://www.w3.org/ns/activitystreams",
+                    "id": activity_id,
+                    "type": "Follow",
+                    "actor": user.actor_uri(),
+                    "object": novel.ap_id,
+                }
+                inbox = f"{novel.ap_id.rstrip('/')}/inbox"
+                follow_payload = (inbox, activity, get_private_key(user, SECRET_KEY), user.actor_uri())
+            s.add(SeriesFollow(
+                user_id=user.id,
+                novel_id=novel.id,
+                accepted=True,
+                ap_activity_id=activity_id,
+            ))
             s.commit()
+    if follow_payload:
+        inbox, activity, private_key, actor_uri = follow_payload
+        _post_to_inbox(
+            inbox,
+            activity,
+            private_key=private_key,
+            actor_uri=actor_uri,
+            sender_id=user.id,
+        )
+        spawn(sync_remote_series_episodes, novel_id)
     return {"ok": True}
 
 
 @novels_router.post("/series/{novel_id}/unfollow")
 def api_unfollow_novel(request: Request, novel_id: int):
     user = require_active_auth(request)
+    unfollow_payload = None
     with get_session() as s:
+        novel = s.query(Novel).filter_by(id=novel_id, is_deleted=False).first()
+        follow = s.query(SeriesFollow).filter_by(user_id=user.id, novel_id=novel_id).first()
+        if follow and novel and novel.is_remote and novel.ap_id and follow.ap_activity_id:
+            activity_id = f"{user.actor_uri()}/undo/series/{novel.id}/{uuid4().hex}"
+            activity = {
+                "@context": "https://www.w3.org/ns/activitystreams",
+                "id": activity_id,
+                "type": "Undo",
+                "actor": user.actor_uri(),
+                "object": {
+                    "id": follow.ap_activity_id,
+                    "type": "Follow",
+                    "actor": user.actor_uri(),
+                    "object": novel.ap_id,
+                },
+            }
+            inbox = f"{novel.ap_id.rstrip('/')}/inbox"
+            unfollow_payload = (inbox, activity, get_private_key(user, SECRET_KEY), user.actor_uri())
         s.query(SeriesFollow).filter_by(user_id=user.id, novel_id=novel_id).delete()
         s.commit()
+    if unfollow_payload:
+        inbox, activity, private_key, actor_uri = unfollow_payload
+        _post_to_inbox(
+            inbox,
+            activity,
+            private_key=private_key,
+            actor_uri=actor_uri,
+            sender_id=user.id,
+        )
     return {"ok": True}
 
 
@@ -480,18 +571,25 @@ def api_edit_novel(request: Request, novel_id: int, title: str = Form(...), desc
         s.flush()
         _sync_tags(novel, s)
         s.commit()
+    if visibility == "private":
+        broadcast_series_delete(user.id, novel_id)
+    else:
+        broadcast_series_update(user.id, novel_id)
     return {"ok": True}
 
 
 @novels_router.post("/series/{novel_id}/delete")
 def api_delete_novel(request: Request, novel_id: int):
     user = require_active_auth(request)
+    prepared = None
     with get_session() as s:
         novel = s.query(Novel).filter_by(id=novel_id, author_id=user.id).first()
         if not novel:
             raise HTTPException(status_code=404, detail="Novel not found")
+        prepared = prepare_series_delete(s, novel)
         s.query(Post).filter(Post.novel_id == novel.id).update({Post.novel_id: None})
         s.query(Episode).filter(Episode.novel_id == novel.id).update({Episode.novel_id: None})
         s.delete(novel)
         s.commit()
+    spawn_prepared(user.id, prepared, series_id=novel_id)
     return {"ok": True}

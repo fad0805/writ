@@ -12,6 +12,14 @@ from sqlalchemy import desc, func
 from app.config.settings import BASE_URL
 from app.core.activitypub import broadcast_to_followers
 from app.core.auth import get_current_user, require_active_auth
+from app.core.feed.series import (
+    broadcast_episode_create,
+    broadcast_episode_delete,
+    broadcast_episode_update,
+    prepare_episode_delete,
+    spawn_prepared,
+)
+from app.core.activitypub._inbound_series import fetch_remote_episode_content
 from app.core.permissions import has_permission
 from app.core.push import send_push_to_user
 from app.core.threads import spawn
@@ -154,14 +162,29 @@ def api_create_episode(request: Request, novel_id: int, title: str = Form(...), 
                         broadcast_notif_sound(sf.user_id)
 
         eid = episode.id
+    if is_published:
+        broadcast_episode_create(user.id, eid)
     return {"ok": True, "episode_id": eid}
 
 
 @episodes_router.get("/series/{novel_id}/episodes/{episode_id}")
 def api_get_episode(request: Request, novel_id: int, episode_id: int):
     user = get_current_user(request)
+    with get_session() as _pre:
+        _episode = _pre.query(Episode).filter_by(
+            id=episode_id,
+            novel_id=novel_id,
+            is_deleted=False,
+        ).first()
+        _needs_content = bool(
+            _episode
+            and _episode.is_remote
+            and not (_episode.content or "").strip()
+        )
+    if _needs_content:
+        fetch_remote_episode_content(episode_id)
     with get_session() as s:
-        episode = s.query(Episode).filter_by(id=episode_id, novel_id=novel_id).first()
+        episode = s.query(Episode).filter_by(id=episode_id, novel_id=novel_id, is_deleted=False).first()
         if not episode:
             raise HTTPException(status_code=404, detail="Episode not found")
         novel = episode.novel
@@ -175,6 +198,7 @@ def api_get_episode(request: Request, novel_id: int, episode_id: int):
         prev_ep = s.query(Episode).filter(
             Episode.novel_id == novel_id,
             Episode.episode_number < episode.episode_number,
+            Episode.is_deleted == False,
         )
         if not is_mine:
             prev_ep = prev_ep.filter(Episode.is_published == True)
@@ -182,6 +206,7 @@ def api_get_episode(request: Request, novel_id: int, episode_id: int):
         next_ep = s.query(Episode).filter(
             Episode.novel_id == novel_id,
             Episode.episode_number > episode.episode_number,
+            Episode.is_deleted == False,
         )
         if not is_mine:
             next_ep = next_ep.filter(Episode.is_published == True)
@@ -232,6 +257,7 @@ def api_edit_episode(request: Request, novel_id: int, episode_id: int,
         episode = s.query(Episode).filter_by(id=episode_id, novel_id=novel_id).first()
         if not episode or episode.novel.author_id != user.id:
             raise HTTPException(status_code=404, detail="Episode not found")
+        was_published = bool(episode.is_published)
         episode.title = title
         episode.content = content
         episode.summary = summary
@@ -291,18 +317,26 @@ def api_edit_episode(request: Request, novel_id: int, episode_id: int,
                 s.commit()
 
         s.commit()
+    if is_published:
+        broadcast_episode_update(user.id, episode_id)
+    elif was_published:
+        broadcast_episode_delete(user.id, episode_id)
     return {"ok": True}
 
 
 @episodes_router.post("/series/{novel_id}/episodes/{episode_id}/delete")
 def api_delete_episode(request: Request, novel_id: int, episode_id: int):
     user = require_active_auth(request)
+    prepared = None
+    owner_id = user.id
     with get_session() as s:
         episode = s.query(Episode).filter_by(id=episode_id, novel_id=novel_id).first()
         if not episode:
             raise HTTPException(status_code=404, detail="Episode not found")
         if episode.novel.author_id != user.id and not has_permission(user, "content.manage"):
             raise HTTPException(status_code=404, detail="Episode not found")
+        owner_id = episode.novel.author_id
+        prepared = prepare_episode_delete(s, episode)
         if episode.novel.author_id != user.id:
             log_admin_action(user.id, user.username, "delete_episode", target_type="episode", target_id=episode_id, target_username=episode.novel.author.username if episode.novel else "", details=episode.title, ip_address=request.client.host if request.client else "")
         media_urls = episode_media_urls(episode)
@@ -311,6 +345,7 @@ def api_delete_episode(request: Request, novel_id: int, episode_id: int):
         s.flush()
         s.delete(episode)
         s.commit()
+    spawn_prepared(owner_id, prepared, series_id=novel_id)
     if media_urls:
         def _cleanup_episode_media(_urls=media_urls):
             try:

@@ -5,6 +5,7 @@ import { api, NovelData } from "@/lib/api";
 import Icon from "@/components/Icon";
 import Link from "next/link";
 import ClickableCover from "@/components/ClickableCover";
+import RemoteBadge from "@/components/RemoteBadge";
 import { hashColor } from "@/lib/avatar";
 
 type NovelWithFollowers = NovelData & { followers_count?: number };
@@ -87,7 +88,7 @@ export default function FollowedNovelsPage() {
           )}
         </div>
         <div className="novel-card-body-content">
-          <h3 className="novel-card-title">{n.title}</h3>
+          <h3 className="novel-card-title">{n.title} {n.is_remote && <RemoteBadge url={n.remote_url || n.ap_id} />}</h3>
           <p className="novel-author novel-card-author-wrap">
             by <span onClick={(e) => { e.stopPropagation(); router.push(`/@${n.author?.username}`); }} className="novel-card-author cursor-pointer">{n.author?.display_name || n.author?.username}</span>
           </p>

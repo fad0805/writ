@@ -11,9 +11,10 @@ from fastapi import Request
 
 from app.config.settings import BASE_URL
 from app.core.activitypub._actor_resolver import _resolve_actor
+from app.core.activitypub._fetch_http import _fetch_ap_json
 from app.core.threads import BoundedThreadPoolExecutor
 from app.db.database import get_session
-from app.models import Follow, User
+from app.models import Follow, Novel, User
 from app.utils.crypto import verify_signature
 from app.utils.http import normalize_host
 
@@ -59,6 +60,60 @@ def _local_user_by_actor_uri(session, actor_url: str):
     return session.query(User).filter_by(username=username, is_remote=False).first()
 
 
+class _ActorKey:
+    """User가 아닌 액터(예: 시리즈)의 서명 검증용 최소 신원 객체."""
+
+    def __init__(self, actor_url: str, public_key: str):
+        self.id = -1
+        self.remote_url = actor_url
+        self.public_key = public_key
+        self.is_remote = True
+        self.username = ""
+
+    def actor_uri(self) -> str:
+        return self.remote_url
+
+
+def _is_series_actor(actor_url: str) -> bool:
+    return "/series/" in (urlparse(actor_url).path or "")
+
+
+def _series_key_from_db(session, actor_url: str):
+    """이미 저장된 시리즈(로컬/원격)의 공개키를 찾는다."""
+    if not actor_url:
+        return None
+    novel = session.query(Novel).filter(Novel.ap_id == actor_url).first()
+    if novel and novel.public_key:
+        return _ActorKey(actor_url, novel.public_key)
+    return None
+
+
+def _fetch_series_actor_key(actor_url: str):
+    """시리즈 액터 문서에서 공개키를 가져온다.
+
+    시리즈 액터는 preferredUsername이 없어 User용 _resolve_actor로는
+    해석되지 않으므로, 시리즈 키는 별도로 처리한다.
+    """
+    if not _is_series_actor(actor_url):
+        return None
+    data = _fetch_ap_json(actor_url)
+    if not isinstance(data, dict) or data.get("id") != actor_url:
+        return None
+    types = data.get("type")
+    if isinstance(types, str):
+        types = [types]
+    if not isinstance(types, list) or not ({"Group", "Series", "writ:Series"} & set(types)):
+        return None
+    public_key = data.get("publicKey")
+    if not isinstance(public_key, dict):
+        return None
+    owner = public_key.get("owner")
+    pem = public_key.get("publicKeyPem")
+    if owner not in (actor_url, data.get("id")) or not isinstance(pem, str) or not pem:
+        return None
+    return _ActorKey(actor_url, pem)
+
+
 def verify_http_signature(request: Request, body: bytes, activity: dict) -> tuple[bool, object]:
     """Verify HTTP signature.
 
@@ -102,29 +157,42 @@ def verify_http_signature(request: Request, body: bytes, activity: dict) -> tupl
                 if not remote_actor or not remote_actor.public_key:
                     remote_actor = _local_user_by_actor_uri(s, act_actor)
         if not remote_actor or not remote_actor.public_key:
+            remote_actor = _series_key_from_db(s, actor_url)
+        if not remote_actor or not remote_actor.public_key:
             remote_actor = None
     logger.debug("[SIG] db_lookup=%s", "found" if remote_actor else "miss")
 
     if not remote_actor or not remote_actor.public_key:
-        _fail_ts = _actor_fail_cache.get(actor_url)
-        if _fail_ts and (time.time() - _fail_ts) < _ACTOR_FAIL_TTL:
-            logger.debug("[SIG] skip fetch (cached fail, %ds ago) for %s", int(time.time() - _fail_ts), actor_url)
-            return (False, None)
-        logger.debug("[SIG] trying network fetch for %s", actor_url)
-        try:
-            if BASE_URL in actor_url:
-                logger.debug("[SIG] skip self-fetch (%s)", BASE_URL)
-            else:
-                with get_session() as _s:
-                    _signer = _s.query(User).filter_by(is_remote=False).first()
-                remote_actor = _resolve_actor(actor_url, lightweight=True, sign_as=_signer)
-                if remote_actor and remote_actor.public_key:
-                    logger.debug("[SIG] resolved remote actor (id=%s)", remote_actor.id)
+        if _is_series_actor(actor_url):
+            # 시리즈 액터는 User가 아니므로 시리즈 문서에서 키를 가져온다.
+            try:
+                remote_actor = _fetch_series_actor_key(actor_url)
+                if remote_actor:
+                    _actor_fail_cache.pop(actor_url, None)
                 else:
                     _record_actor_fail(actor_url)
-                    logger.debug("[SIG] cached fail for %s", actor_url)
-        except Exception:
-            _record_actor_fail(actor_url)
+            except Exception:
+                _record_actor_fail(actor_url)
+        else:
+            _fail_ts = _actor_fail_cache.get(actor_url)
+            if _fail_ts and (time.time() - _fail_ts) < _ACTOR_FAIL_TTL:
+                logger.debug("[SIG] skip fetch (cached fail, %ds ago) for %s", int(time.time() - _fail_ts), actor_url)
+                return (False, None)
+            logger.debug("[SIG] trying network fetch for %s", actor_url)
+            try:
+                if BASE_URL in actor_url:
+                    logger.debug("[SIG] skip self-fetch (%s)", BASE_URL)
+                else:
+                    with get_session() as _s:
+                        _signer = _s.query(User).filter_by(is_remote=False).first()
+                    remote_actor = _resolve_actor(actor_url, lightweight=True, sign_as=_signer)
+                    if remote_actor and remote_actor.public_key:
+                        logger.debug("[SIG] resolved remote actor (id=%s)", remote_actor.id)
+                    else:
+                        _record_actor_fail(actor_url)
+                        logger.debug("[SIG] cached fail for %s", actor_url)
+            except Exception:
+                _record_actor_fail(actor_url)
     if not remote_actor or not remote_actor.public_key:
         return (False, None)
 

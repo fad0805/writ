@@ -65,6 +65,11 @@ function getCsrfToken(): string {
   return match ? decodeURIComponent(match[1]) : "";
 }
 
+export function csrfHeaders(): Record<string, string> {
+  const csrf = getCsrfToken();
+  return csrf ? { "X-CSRF-Token": csrf } : {};
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30000);
@@ -310,6 +315,9 @@ export interface NovelData {
   author: User | null;
   author_id: number;
   is_sensitive?: boolean;
+  ap_id?: string;
+  remote_url?: string;
+  is_remote?: boolean;
 }
 
 export interface SearchResults {
@@ -371,6 +379,9 @@ export interface EpisodeData {
   page_mode: boolean;
   created_at: string | null;
   updated_at: string | null;
+  ap_id?: string;
+  remote_url?: string;
+  is_remote?: boolean;
 }
 
 export interface DeveloperToken {
@@ -489,7 +500,7 @@ export const api = {
     ),
 
   // Novels
-  getNovels: (limit = 12, offset = 0) => request<{ novels: NovelData[]; has_more: boolean }>(`/api/series?limit=${limit}&offset=${offset}`),
+  getNovels: (limit = 12, offset = 0, scope: "local" | "federated" = "local") => request<{ novels: NovelData[]; has_more: boolean }>(`/api/series?limit=${limit}&offset=${offset}&scope=${scope}`),
   getMyNovels: (limit = 12, offset = 0) => request<{ novels: NovelData[]; total: number; page: number; pages: number }>(`/api/series/my?limit=${limit}&offset=${offset}`),
   getFollowedNovels: (limit = 12, offset = 0) => request<{ novels: NovelData[]; total: number; page: number; pages: number }>(`/api/series/followed?limit=${limit}&offset=${offset}`),
   getNovel: (id: number, limit = 0, offset = 0) => request<{

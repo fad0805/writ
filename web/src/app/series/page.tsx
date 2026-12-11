@@ -8,6 +8,7 @@ import Link from "next/link";
 import { hashColor } from "@/lib/avatar";
 import ClickableCover from "@/components/ClickableCover";
 import InfiniteScroll from "@/components/InfiniteScroll";
+import RemoteBadge from "@/components/RemoteBadge";
 
 export default function NovelsPage() {
   const { user } = useAuth();
@@ -33,22 +34,41 @@ export default function NovelsPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [offset, setOffset] = useState(12);
+  const [scope, setScope] = useState<"local" | "federated">("local");
 
   useEffect(() => {
-    api.getNovels(12, 0).then((d) => { setNovels(d.novels); setHasMore(d.has_more); setLoading(false); }).catch(() => setLoading(false));
-  }, []);
+    let cancelled = false;
+    api.getNovels(12, 0, scope)
+      .then((d) => {
+        if (cancelled) return;
+        setNovels(d.novels);
+        setHasMore(d.has_more);
+        setLoading(false);
+      })
+      .catch(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [scope]);
+
+  const changeScope = useCallback((next: "local" | "federated") => {
+    if (next === scope) return;
+    setLoading(true);
+    setNovels([]);
+    setHasMore(true);
+    setOffset(12);
+    setScope(next);
+  }, [scope]);
 
   const loadMore = useCallback(async () => {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
     try {
-      const d = await api.getNovels(6, offset);
+      const d = await api.getNovels(6, offset, scope);
       setNovels((prev) => { const merged = [...prev, ...d.novels]; if (merged.length >= 200) setHasMore(false); return merged; });
       setHasMore(d.has_more);
       setOffset((prev) => prev + 6);
     } catch {}
     setLoadingMore(false);
-  }, [offset, hasMore, loadingMore]);
+  }, [offset, hasMore, loadingMore, scope]);
 
   const card = (n: NovelData) => (
     <div key={n.id} className="novel-card novel-card-clickable" onClick={() => router.push(n.number && n.author?.username ? `/series/@${n.author.username}/${n.number}` : `/series/${n.id}`)}>
@@ -63,7 +83,7 @@ export default function NovelsPage() {
           )}
         </div>
         <div className="novel-card-body-content">
-          <h3 className="novel-card-title">{n.title}</h3>
+          <h3 className="novel-card-title">{n.title} {n.is_remote && <RemoteBadge url={n.remote_url || n.ap_id} />}</h3>
           <p className="novel-author novel-card-author-wrap">
             by <span onClick={(e) => { e.stopPropagation(); router.push(`/@${n.author?.username}`); }} className="novel-card-author cursor-pointer">{n.author?.display_name || n.author?.username}</span>
           </p>
@@ -81,6 +101,26 @@ export default function NovelsPage() {
     <>
       <div className="page-header">
         <h2><Icon name="shelf" /> 모든 시리즈</h2>
+      </div>
+      <div className="series-scope-tabs" role="tablist" aria-label="시리즈 범위">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={scope === "local"}
+          className={`series-scope-tab${scope === "local" ? " active" : ""}`}
+          onClick={() => changeScope("local")}
+        >
+          로컬
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={scope === "federated"}
+          className={`series-scope-tab${scope === "federated" ? " active" : ""}`}
+          onClick={() => changeScope("federated")}
+        >
+          연합
+        </button>
       </div>
       {user && (
         <div className="series-filter-tabs">

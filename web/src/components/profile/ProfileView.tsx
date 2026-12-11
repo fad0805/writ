@@ -11,6 +11,7 @@ import Link from "next/link";
 import Avatar from "@/components/Avatar";
 import MentionModal from "@/components/MentionModal";
 import ClickableCover from "@/components/ClickableCover";
+import RemoteBadge from "@/components/RemoteBadge";
 import ConfirmModal from "@/components/ConfirmModal";
 import { getCustomEmojis, renderCustomEmojis, CustomEmoji } from "@/lib/emojis";
 import { sanitizeName, sanitizePost, sanitizeSummary } from "@/lib/sanitize";
@@ -217,6 +218,7 @@ export default function ProfileView({
 
   useEffect(() => {
     let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     (async () => {
       setLoading(true);
       try {
@@ -236,12 +238,25 @@ export default function ProfileView({
             setPinnedPosts(d.pinned_posts_data || []); setPinnedSeries(d.pinned_series_data || []);
             setTotalPosts(d.total_posts || 0);
             setHasMore(d.has_more || false); setPostOffset(10);
+            if (d.profile?.is_remote && (d.novels || []).length === 0) {
+              retryTimer = setTimeout(async () => {
+                try {
+                  const retry = await fetch(`/api/users/${username}?limit=10&t=${Date.now()}`, { credentials: "include" });
+                  if (!retry.ok || cancelled) return;
+                  const rd: ProfileResp = await retry.json();
+                  if ((rd.novels || []).length > 0) {
+                    setNovels(rd.novels);
+                    setPinnedSeries(rd.pinned_series_data || []);
+                  }
+                } catch {}
+              }, 1500);
+            }
           }
         }
       } catch {}
       if (!cancelled) setLoading(false);
     })();
-    return () => { cancelled = true; };
+    return () => { cancelled = true; if (retryTimer) clearTimeout(retryTimer); };
   }, [username, router]);
   useEffect(() => { getCustomEmojis().then(setEmojiMap); }, []);
 
@@ -585,7 +600,7 @@ export default function ProfileView({
               {n.cover_image ? <ClickableCover src={n.cover_image} isSensitive={n.is_sensitive} className="cover-img" /> : <div className="cover-fallback cover-fallback-sm" style={{ backgroundColor: hashColor(n.title) }}><Icon name="book" size={16} /></div>}
             </div>
             <div className="novel-card-body-content" style={{ flex: 1 }}>
-              <strong className="profile-novel-title">{n.title}</strong>
+              <strong className="profile-novel-title">{n.title} {n.is_remote && <RemoteBadge url={n.remote_url || n.ap_id} />}</strong>
               <span className="profile-novel-meta">{n.episode_count}화 · {({ ongoing: "연재중", hiatus: "휴재", discontinued: "연재중단", completed: "완결" } as Record<string,string>)[n.status] || "연재중"}</span>
               <p className="profile-novel-desc">{n.description || "설명 없음"}</p>
               {n.tags && <p className="novel-tags"><Icon name="tag" />{n.tags.split(/[ ,]+/).filter(Boolean).map((t: string, i: number) => <span key={i} className="tag-spacing">{t}</span>)}</p>}
@@ -612,7 +627,7 @@ export default function ProfileView({
               )}
             </div>
             <div className="novel-card-body-content" style={{ flex: 1 }}>
-              <strong className="profile-novel-title">{n.title}</strong>
+              <strong className="profile-novel-title">{n.title} {n.is_remote && <RemoteBadge url={n.remote_url || n.ap_id} />}</strong>
               <span className="profile-novel-meta">{n.episode_count}화 · {({ ongoing: "연재중", hiatus: "휴재", discontinued: "연재중단", completed: "완결" } as Record<string,string>)[n.status] || "연재중"}</span>
               <p className="profile-novel-desc">{n.description || "설명 없음"}</p>
               {n.tags && <p className="novel-tags"><Icon name="tag" />{n.tags.split(/[ ,]+/).filter(Boolean).map((t: string, i: number) => <span key={i} className="tag-spacing">{t}</span>)}</p>}

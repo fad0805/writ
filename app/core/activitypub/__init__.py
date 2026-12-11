@@ -14,6 +14,10 @@ from app.core.activitypub._collections import (
     get_followers,
     get_following,
     get_outbox,
+    get_series_collection,
+    get_series_episodes,
+    get_series_followers,
+    get_series_outbox,
 )
 from app.core.activitypub._emoji import (
     _background_import_emoji,
@@ -75,8 +79,10 @@ from app.core.activitypub._outbound import (
     _send_delete_post,
     _send_flag,
     _send_reject,
+    _send_series_accept,
     _undo_like_activity,
     broadcast_to_followers,
+    broadcast_to_followers_as,
     send_to_shared_inbox,
 )
 from app.core.activitypub._signature import (

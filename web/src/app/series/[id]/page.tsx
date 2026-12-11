@@ -6,6 +6,7 @@ import Icon from "@/components/Icon";
 import InfiniteScroll from "@/components/InfiniteScroll";
 import ShareButton from "@/components/ShareButton";
 import SharePostModal from "@/components/SharePostModal";
+import RemoteBadge from "@/components/RemoteBadge";
 import Link from "next/link";
 import { hashColor } from "@/lib/avatar";
 import { useAuth } from "@/lib/auth";
@@ -74,11 +75,14 @@ export default function NovelDetailPage() {
   useEffect(() => {
     const id = Number(Array.isArray(params.id) ? params.id[0] : params.id);
     if (isNaN(id)) return;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
     setEpisodes([]);
     setEpisodesOffset(0);
     setEpisodesHasMore(false);
     api.getNovel(id, EPISODE_PAGE_SIZE, 0)
       .then((d) => {
+        if (cancelled) return;
         setNovel(d.novel);
         setEpisodes(d.episodes);
         setEpisodesOffset(d.episodes.length);
@@ -87,8 +91,20 @@ export default function NovelDetailPage() {
         setIsMine(d.is_mine);
         setIsFollowing(d.is_following);
         setLoading(false);
+        if (d.novel.is_remote && d.episodes.length === 0) {
+          retryTimer = setTimeout(() => {
+            api.getNovel(id, EPISODE_PAGE_SIZE, 0)
+              .then((nd) => {
+                if (cancelled || nd.episodes.length === 0) return;
+                setEpisodes(nd.episodes);
+                setEpisodesOffset(nd.episodes.length);
+                setEpisodesHasMore(nd.episodes_has_more);
+              })
+              .catch(() => {});
+          }, 1500);
+        }
       })
-      .catch(() => setLoading(false));
+      .catch(() => { if (!cancelled) setLoading(false); });
     if (user) {
       fetch("/api/mutes/series", { credentials: "include" })
         .then((r) => r.json())
@@ -100,7 +116,11 @@ export default function NovelDetailPage() {
       .then((r) => r.json())
       .then((list) => setPinnedNotices(list as NoticeData[]))
       .catch(() => {});
-    return () => clearTimeout(pinnedTimer);
+    return () => {
+      cancelled = true;
+      clearTimeout(pinnedTimer);
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, [params.id, user]);
 
   const loadMoreEpisodes = async () => {
@@ -205,6 +225,7 @@ export default function NovelDetailPage() {
           <span><Icon name="book" /> 총 {novel.episode_count}화</span>
           {isMine && typeof novel.total_views === 'number' && <span><Icon name="eye" /> 총 {novel.total_views}회 조회</span>}
           {isMine && typeof (novel as NovelWithFollowers).followers_count === 'number' && <span><Icon name="user" /> {(novel as NovelWithFollowers).followers_count}명 팔로우</span>}
+          {novel.is_remote && <RemoteBadge url={novel.remote_url || novel.ap_id} />}
           <span><Icon name={novel.visibility === "public" ? "globe" : novel.visibility === "unlisted" ? "eye" : "lock"} /> {novel.visibility === "public" ? "전체공개" : novel.visibility === "unlisted" ? "공개" : "비공개"}</span>
         </div>
         {novel.description && <p className="novel-description">{novel.description}</p>}

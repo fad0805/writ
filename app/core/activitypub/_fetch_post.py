@@ -489,7 +489,7 @@ def _fetch_remote_post(url: str, signer: User, session, _depth=0, refresh_existi
     return post
 
 
-def _ap_fetch(url, user):
+def _ap_fetch(url, user, timeout=15):
     """Fetch a remote URL with HTTP Signature, return parsed JSON."""
     # Convert web URL /@username/id to AP URL /users/username/statuses/id
     original_url = url
@@ -529,7 +529,7 @@ def _ap_fetch(url, user):
             "Date": date_str,
             "Host": parsed.netloc,
         }
-        resp = _safe_httpx_get(target_url, headers=headers)
+        resp = _safe_httpx_get(target_url, headers=headers, timeout=timeout)
         if not resp or resp.status_code != 200:
             logger.debug("[AP_FETCH] url=%s status=%s", target_url, resp.status_code if resp else 'None resp')
             return None

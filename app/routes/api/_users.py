@@ -18,6 +18,10 @@ guard_image()
 import contextlib
 
 from app.core.activitypub import _broadcast_update_actor, _resolve_actor
+from app.core.activitypub._inbound_series import (
+    maybe_sync_remote_series,
+    sync_remote_series,
+)
 from app.core.auth import get_current_user, require_active_auth
 from app.core.threads import spawn
 from app.core.visibility import _can_view
@@ -93,6 +97,18 @@ def api_get_profile(request: Request, username: str, offset: int = 0, limit: int
             actor_url = f"https://{remote_domain}/@{remote_user}"
             with contextlib.suppress(Exception):
                 spawn(_resolve_actor, actor_url)
+
+    # 원격 프로필은 열 때마다 첫 페이지 시리즈를 동기화해,
+    # 첫 로딩/새로고침 모두 최신 시리즈 목록을 함께 반환한다.
+    remote_id = None
+    with get_session() as _pre:
+        _profile = _pre.query(User).filter_by(username=username, is_remote=True).first()
+        if _profile:
+            remote_id = _profile.id
+    if remote_id is not None:
+        sync_remote_series(remote_id, max_pages=1, timeout=3)
+        maybe_sync_remote_series(remote_id)
+
     with get_session() as s:
         profile = s.query(User).filter_by(username=username).first()
         if not profile:
@@ -196,7 +212,7 @@ def api_get_profile(request: Request, username: str, offset: int = 0, limit: int
         is_follower = s.query(Follow).filter_by(
             follower_id=profile.id, following_id=user.id, accepted=True
         ).first() is not None if user else False
-        novels_q = s.query(Novel).filter_by(author_id=profile.id)
+        novels_q = s.query(Novel).filter_by(author_id=profile.id, is_deleted=False)
         if not user or profile.id != user.id:
             novels_q = novels_q.filter(Novel.visibility != "private")
         novels = _apply_latest_activity_order(novels_q, s).all()
@@ -253,7 +269,7 @@ def api_get_profile(request: Request, username: str, offset: int = 0, limit: int
                           "_reactions_map": _reactions_map,
                           "_mentioned_users_map": _mentioned_users_map,
                           "_boost_originals": _boost_originals}
-        _pinned_novels = s.query(Novel).filter(Novel.id.in_(profile.pinned_series or [])).all() if profile.pinned_series else []
+        _pinned_novels = s.query(Novel).filter(Novel.id.in_(profile.pinned_series or []), Novel.is_deleted == False).all() if profile.pinned_series else []
         _pinned_posts = s.query(Post).filter(Post.id.in_(profile.pinned_posts or []), Post.is_deleted == False).all() if profile.pinned_posts else []
         return {
             "profile": _user_json(profile),

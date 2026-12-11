@@ -1,10 +1,12 @@
 "use client";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { api, type PostData, type SearchResults } from "@/lib/api";
 import PostCard from "@/components/PostCard";
 import Avatar from "@/components/Avatar";
 import Icon from "@/components/Icon";
+import RemoteBadge from "@/components/RemoteBadge";
 import { injectEmojis } from "@/lib/emojis";
 import { onTimelineStream } from "@/lib/timelineStream";
 import DeckColumnFrame from "./DeckColumnFrame";
@@ -32,6 +34,7 @@ export default function SearchColumn({
   initialQuery?: string;
   onQueryChange?: (query: string) => void;
 }) {
+  const router = useRouter();
   const [input, setInput] = useState(initialQuery);
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<SearchResults | null>(null);
@@ -204,18 +207,30 @@ export default function SearchColumn({
               <div className="deck-search-section">
                 <div className="deck-search-heading">시리즈</div>
                 {results.novels.map((n) => (
-                  <Link
+                  <div
                     key={n.id}
-                    href={
+                    role="link"
+                    tabIndex={0}
+                    onClick={() => router.push(
                       n.number && n.author?.username
                         ? `/series/@${n.author.username}/${n.number}`
                         : `/series/${n.id}`
-                    }
-                    className="deck-search-novel"
+                    )}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        router.push(
+                          n.number && n.author?.username
+                            ? `/series/@${n.author.username}/${n.number}`
+                            : `/series/${n.id}`
+                        );
+                      }
+                    }}
+                    className="deck-search-novel cursor-pointer"
                   >
-                    <strong>{n.title}</strong>
+                    <strong>{n.title} {n.is_remote && <RemoteBadge url={n.remote_url || n.ap_id} />}</strong>
                     <span>by {n.author?.display_name || n.author?.username || ""}</span>
-                  </Link>
+                  </div>
                 ))}
               </div>
             )}

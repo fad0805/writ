@@ -11,6 +11,8 @@ def _get_instance_actor(session) -> User:
         actor = User(
             username="actor",
             display_name="(instance actor)",
+            # email은 unique라서 빈 문자열을 쓰면 기존 원격 유저(email="")와 충돌한다.
+            email="instance-actor@instance.invalid",
             password_hash="",
             private_key=encrypt_key(priv, SECRET_KEY),
             public_key=pub,
