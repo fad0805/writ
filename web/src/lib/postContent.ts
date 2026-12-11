@@ -12,7 +12,8 @@ export function formatRelative(iso: string, now: number = Date.now()): string {
 
 export function rewriteLinks(text: string): string {
   const protectedTags: string[] = [];
-  text = text.replace(/<(a|plain)\b[^>]*>[\s\S]*?<\/\1>/gi, (m) => {
+  // 코드 블록/인라인 코드 안의 #해시태그와 URL은 링크로 만들지 않는다.
+  text = text.replace(/<(a|plain|code|pre)\b[^>]*>[\s\S]*?<\/\1>/gi, (m) => {
     protectedTags.push(m);
     return `\x00LINK_${protectedTags.length - 1}\x00`;
   });

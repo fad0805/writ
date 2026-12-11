@@ -59,3 +59,22 @@ describe("rewriteLinks", () => {
     expect(out).not.toContain(`>${long}</a>`);
   });
 });
+
+describe("rewriteLinks code blocks", () => {
+  it("does not linkify hashtags inside inline code", () => {
+    const out = rewriteLinks("<code>#notatag</code>");
+    expect(out).toBe("<code>#notatag</code>");
+  });
+
+  it("does not linkify hashtags inside pre/code blocks", () => {
+    const out = rewriteLinks("<pre><code>#notatag\nhttps://no.link/x</code></pre>");
+    expect(out).toBe("<pre><code>#notatag\nhttps://no.link/x</code></pre>");
+    expect(out).not.toContain('href="/tags/');
+  });
+
+  it("still linkifies hashtags outside code blocks", () => {
+    const out = rewriteLinks("<code>#notatag</code> #real");
+    expect(out).toContain("<code>#notatag</code>");
+    expect(out).toContain('<a href="/tags/real" class="hashtag-link">#real</a>');
+  });
+});
