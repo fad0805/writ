@@ -34,8 +34,12 @@ def _cache_remote_media(remote_url: str) -> str:
 
     with get_session() as s:
         existing = s.query(RemoteMedia).filter_by(remote_url=remote_url).first()
-        if existing and existing.expires_at and existing.expires_at > datetime.datetime.now(datetime.UTC):
-            return existing.local_url
+        if existing and existing.expires_at:
+            expires_at = existing.expires_at
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=datetime.UTC)
+            if expires_at > datetime.datetime.now(datetime.UTC):
+                return existing.local_url
 
     try:
         resp = safe_fetch(remote_url, max_size=_REMOTE_MEDIA_MAX_SIZE)

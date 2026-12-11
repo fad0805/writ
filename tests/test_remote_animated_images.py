@@ -1,9 +1,12 @@
+import datetime
 import io
 
 import pytest
 from PIL import Image
 
 from app.core.activitypub import _media
+from app.db.database import get_session
+from app.models import RemoteMedia
 
 
 class _Response:
@@ -106,3 +109,28 @@ def test_save_remote_image_static_webp_still_converted(monkeypatch):
     with Image.open(io.BytesIO(saved)) as img:
         assert img.size == (12, 12)  # avatar cropped to square
         assert getattr(img, "n_frames", 1) == 1
+
+
+def test_cache_remote_media_accepts_naive_expires_at(monkeypatch):
+    """SQLite returns naive datetimes; cached-media expiry must not crash on comparison."""
+    with get_session() as s:
+        s.add(RemoteMedia(
+            remote_url="https://remote.example/cached.png",
+            local_url="/uploads/media/remote/cached.png",
+            size=10,
+            expires_at=datetime.datetime.now() + datetime.timedelta(days=1),
+        ))
+        s.commit()
+
+    called = {"fetch": False}
+
+    def _fail_fetch(*args, **kwargs):
+        called["fetch"] = True
+        raise AssertionError("fresh cache should not refetch")
+
+    monkeypatch.setattr(_media, "safe_fetch", _fail_fetch)
+
+    url = _media._cache_remote_media("https://remote.example/cached.png")
+
+    assert url == "/uploads/media/remote/cached.png"
+    assert called["fetch"] is False
