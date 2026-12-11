@@ -27,6 +27,47 @@ logger = logging.getLogger("writ.activitypub")
 
 _QUOTE_FIELD_KEYS = ("quote", "quoteUrl", "quoteUri", "quote_uri", "_misskey_quote")
 
+_WRIT_POST_PATH_RE = re.compile(r"^/@([^/]+)/([^/]+)$")
+_MASTODON_POST_PATH_RE = re.compile(r"^/users/([^/]+)/statuses/([^/]+)$")
+
+
+def _post_url_candidates(url: str) -> list[str]:
+    """Return AP-fetch URL candidates for Mastodon-style and WRIT-style post URLs.
+
+    Mastodon exposes ``/@user/123`` as ``/users/user/statuses/123``. WRIT does the
+    opposite: its AP id is ``/@user/{number}`` and ``/users/user/statuses/...`` is
+    not a valid route. Try the most likely form first, then the fallback.
+    """
+    raw = url.split("#", 1)[0]
+    if raw.endswith("/activity"):
+        raw = raw[:-len("/activity")]
+
+    parsed = urlparse(raw)
+    path = parsed.path or ""
+    query = f"?{parsed.query}" if parsed.query else ""
+    base = f"{parsed.scheme}://{parsed.netloc}"
+
+    def _url(candidate_path: str) -> str:
+        return f"{base}{candidate_path}{query}"
+
+    candidates: list[str] = []
+    writ_match = _WRIT_POST_PATH_RE.match(path)
+    mastodon_match = _MASTODON_POST_PATH_RE.match(path)
+    if writ_match:
+        username, number = writ_match.group(1), writ_match.group(2)
+        candidates.append(_url(f"/users/{username}/statuses/{number}"))
+        candidates.append(raw)
+    elif mastodon_match:
+        username, number = mastodon_match.group(1), mastodon_match.group(2)
+        candidates.append(raw)
+        candidates.append(_url(f"/@{username}/{number}"))
+    else:
+        candidates.append(raw)
+
+    # Keep insertion order while removing duplicates.
+    return list(dict.fromkeys(candidates))
+
+
 
 def _extract_quote_url(obj, content=""):
     """AP Note 객체에서 인용(quote) 대상 URL을 추출한다.
@@ -137,59 +178,62 @@ def _fetch_remote_post(url: str, signer: User, session, _depth=0, refresh_existi
 
     logger.debug("[FETCH-POST] url=%s signer=%s depth=%s", url, signer.actor_uri() if signer else 'None', _depth)
 
-    # Convert web URL /@username/id to AP URL /users/username/statuses/id (Mastodon)
-    m = re.match(r'^(https?://[^/]+)/@(\w+(?:@\S+)?)/([a-f0-9]+)(\?.*)?$', url)
-    if m:
-        base, username, status_id, query = m.group(1), m.group(2), m.group(3), m.group(4) or ""
-        url = f"{base}/users/{username}/statuses/{status_id}{query}"
-        logger.debug("[FETCH-POST] Mastodon URL converted to: %s", url)
-
-    if url.endswith("/activity"):
-        url = url[:-len("/activity")]
-        logger.debug("[FETCH-POST] stripped /activity suffix to %s", url)
-
-    parsed = urlparse(url)
-    headers = {"Accept": "application/activity+json", "User-Agent": WRIT_USER_AGENT}
+    candidates = _post_url_candidates(url)
 
     if not signer:
         with contextlib.suppress(Exception):
             signer = _get_instance_actor(session)
-    if signer:
-        try:
-            date_str = time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime())
-            path_with_query = parsed.path or "/"
-            if parsed.query:
-                path_with_query += f"?{parsed.query}"
-            signed_string = (
-                f"(request-target): get {path_with_query}\n"
-                f"host: {parsed.netloc}\n"
-                f"date: {date_str}"
-            )
-            sig = sign_string(signed_string, get_private_key(signer, SECRET_KEY))
-            sig_header = (
-                f'keyId="{signer.actor_uri()}#main-key",'
-                f'headers="(request-target) host date",'
-                f'signature="{sig}"'
-            )
-            headers["Signature"] = sig_header
-            headers["Date"] = date_str
-            headers["Host"] = parsed.netloc
-        except Exception:
-            pass
 
-    headers["Accept"] = "application/activity+json"
     data = None
-    try:
-        resp = validated_get(url, headers=headers, timeout=10)
-        logger.debug("[FETCH-POST] first attempt url=%s status=%s", url, resp.status_code if resp else 'None')
-        if resp is not None and resp.status_code == 200:
-            data = resp.json()
-    except Exception as e:
-        logger.error("[FETCH-POST] url=%s error=%s", url, e, exc_info=True)
+    fetched_url = candidates[0]
+    for candidate in candidates:
+        if not validate_url(candidate):
+            continue
+        parsed = urlparse(candidate)
+        headers = {"Accept": "application/activity+json", "User-Agent": WRIT_USER_AGENT}
+        if signer:
+            try:
+                date_str = time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime())
+                path_with_query = parsed.path or "/"
+                if parsed.query:
+                    path_with_query += f"?{parsed.query}"
+                signed_string = (
+                    f"(request-target): get {path_with_query}\n"
+                    f"host: {parsed.netloc}\n"
+                    f"date: {date_str}"
+                )
+                sig = sign_string(signed_string, get_private_key(signer, SECRET_KEY))
+                sig_header = (
+                    f'keyId="{signer.actor_uri()}#main-key",'
+                    f'headers="(request-target) host date",'
+                    f'signature="{sig}"'
+                )
+                headers["Signature"] = sig_header
+                headers["Date"] = date_str
+                headers["Host"] = parsed.netloc
+            except Exception:
+                pass
+
+        try:
+            resp = validated_get(candidate, headers=headers, timeout=10)
+            logger.debug(
+                "[FETCH-POST] attempt url=%s status=%s",
+                candidate, resp.status_code if resp else 'None',
+            )
+            if resp is not None and resp.status_code == 200:
+                payload = resp.json()
+                if isinstance(payload, dict):
+                    data = payload
+                    fetched_url = candidate
+                    break
+        except Exception as e:
+            logger.debug("[FETCH-POST] url=%s error=%s", candidate, e)
 
     if data is None:
         logger.debug("[FETCH-POST] FAILED url=%s", url)
         return None
+
+    url = fetched_url
 
     obj = data.get("object", data) if isinstance(data, dict) else {}
     # 이모지 다운로드는 네트워크 I/O라서 DB 세션을 잡은 채 수행하지 않는다.
@@ -490,15 +534,13 @@ def _fetch_remote_post(url: str, signer: User, session, _depth=0, refresh_existi
 
 
 def _ap_fetch(url, user, timeout=15):
-    """Fetch a remote URL with HTTP Signature, return parsed JSON."""
-    # Convert web URL /@username/id to AP URL /users/username/statuses/id
-    original_url = url
-    m = re.match(r'^(https?://[^/]+)/@(\w+(?:@\S+)?)/([\w-]+)(\?.*)?$', url)
-    if m:
-        base, username, status_id, query = m.group(1), m.group(2), m.group(3), m.group(4) or ""
-        url = f"{base}/users/{username}/statuses/{status_id}{query}"
+    """Fetch a remote URL with HTTP Signature, return parsed JSON.
 
-    if not validate_url(url):
+    Tries both Mastodon-style and WRIT-style post URLs so WRIT-to-WRIT fetches
+    work even when the caller supplies the other form.
+    """
+    candidates = [candidate for candidate in _post_url_candidates(url) if validate_url(candidate)]
+    if not candidates:
         return None
 
     def _sign_and_fetch(target_url, _depth=0):
@@ -553,13 +595,12 @@ def _ap_fetch(url, user, timeout=15):
             logger.debug("[AP_FETCH] json error url=%s: %s", target_url, e)
             return None
 
-    result = _sign_and_fetch(url)
-    # Fallback: try original /@username/id URL if /users/.../statuses/... returned 404
-    if not result and original_url != url:
-        logger.debug("[AP_FETCH] fallback to original_url=%s", original_url)
-        result = _sign_and_fetch(original_url)
-    logger.debug("[AP_FETCH] result_is_none=%s original=%s converted=%s", result is None, original_url, url)
-    return result
+    for candidate in candidates:
+        result = _sign_and_fetch(candidate)
+        if result:
+            return result
+    logger.debug("[AP_FETCH] all candidates failed url=%s candidates=%s", url, candidates)
+    return None
 
 
 def _fetch_and_save_ap_object(obj, user, _visited=None, _depth=0):

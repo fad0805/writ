@@ -34,12 +34,19 @@ resolve_router = APIRouter()
 
 
 def _normalize_remote_post_url(url: str) -> str:
-    """Web URL(/@user/id) → AP URL(/users/user/statuses/id) 형태로 정규화."""
+    """Normalize WRIT and Mastodon post URL forms for local cache lookups.
+
+    WRIT:     https://host/@user/{number}
+    Mastodon: https://host/users/user/statuses/{id}
+    """
+    if url.endswith("/activity"):
+        url = url[:-len("/activity")]
     m = re.match(r'^(https?://[^/]+)/@(\w+(?:@\S+)?)/([\w-]+)(\?.*)?$', url)
     if m:
-        return f"{m.group(1)}/users/{m.group(2)}/statuses/{m.group(3)}"
-    if url.endswith("/activity"):
-        return url[:-len("/activity")]
+        return f"{m.group(1)}/users/{m.group(2)}/statuses/{m.group(3)}{m.group(4) or ''}"
+    m = re.match(r'^(https?://[^/]+)/users/([^/]+)/statuses/([^/?]+)(\?.*)?$', url)
+    if m:
+        return f"{m.group(1)}/@{m.group(2)}/{m.group(3)}{m.group(4) or ''}"
     return url
 
 
