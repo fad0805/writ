@@ -40,9 +40,17 @@ export default function MediaViewer({ media, index, onIndexChange, onClose }: {
     window.history.pushState({ mediaViewer: true }, "");
 
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCloseRef.current();
-      else if (e.key === "ArrowLeft" && index > 0) onIndexChangeRef.current(index - 1);
-      else if (e.key === "ArrowRight" && index < media.length - 1) onIndexChangeRef.current(index + 1);
+      // 뷰어가 열려 있는 동안 화살표 키가 뒤쪽 덱 칼럼을 가로로 스크롤하지 않도록 막는다.
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onCloseRef.current();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        if (index > 0) onIndexChangeRef.current(index - 1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (index < media.length - 1) onIndexChangeRef.current(index + 1);
+      }
     };
 
     const handlePopState = () => { onCloseRef.current(); };
