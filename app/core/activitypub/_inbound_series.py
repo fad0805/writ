@@ -58,6 +58,21 @@ def _first_id(value) -> str:
     return value if isinstance(value, str) else ""
 
 
+def _collection_page(data: dict) -> tuple[list | None, str]:
+    """OrderedCollection(Page)에서 항목과 다음 URL을 꺼낸다.
+
+    최상위 OrderedCollection은 ``orderedItems`` 대신 ``first`` 페이지만
+    가리키므로, 항목이 없으면 호출자가 first로 이동해야 한다.
+    반환값의 items가 None이면 first 링크로 이동해야 한다는 뜻이다.
+    """
+    items = data.get("orderedItems")
+    if items is None:
+        return None, _first_id(data.get("first"))
+    if not isinstance(items, list):
+        return None, ""
+    return items, _first_id(data.get("next"))
+
+
 def find_local_series_by_ap_id(session, object_url: str) -> Novel | None:
     """로컬 시리즈를 AP ID 또는 /series/{uuid} URL로 찾는다."""
     if not object_url:
@@ -496,19 +511,24 @@ def sync_remote_series(user_id: int, max_pages: int = 10, timeout: int = 10) -> 
         series_url = f"{user.remote_url.rstrip('/')}/series"
     fetched = 0
     pages = 0
+    visited: set[str] = set()
     while series_url and pages < max_pages:
+        if series_url in visited:
+            break
+        visited.add(series_url)
         data = _ap_fetch(series_url, signer, timeout=timeout)
         if not isinstance(data, dict):
             break
-        items = data.get("orderedItems") or []
-        if not isinstance(items, list):
-            break
+        items, next_url = _collection_page(data)
+        if items is None:
+            # 최상위 OrderedCollection → first 페이지로 이동 (페이지 예산 소모 없음)
+            series_url = next_url
+            continue
         for item in items:
             if isinstance(item, dict) and is_series_object(item):
                 if _store_remote_series(item, _first_id(item.get("id"))):
                     fetched += 1
-        next_url = data.get("next")
-        series_url = next_url if isinstance(next_url, str) else ""
+        series_url = next_url
         pages += 1
     return fetched
 
@@ -531,19 +551,24 @@ def sync_remote_series_episodes(novel_id: int) -> int:
         episodes_url = f"{novel.ap_id.rstrip('/')}/episodes"
     fetched = 0
     pages = 0
+    visited: set[str] = set()
     while episodes_url and pages < 50:
+        if episodes_url in visited:
+            break
+        visited.add(episodes_url)
         data = _ap_fetch(episodes_url, signer)
         if not isinstance(data, dict):
             break
-        items = data.get("orderedItems") or []
-        if not isinstance(items, list):
-            break
+        items, next_url = _collection_page(data)
+        if items is None:
+            # 최상위 OrderedCollection → first 페이지로 이동 (페이지 예산 소모 없음)
+            episodes_url = next_url
+            continue
         for item in items:
             if isinstance(item, dict) and is_episode_object(item):
                 if _store_remote_episode(item, novel_id, notify=False):
                     fetched += 1
-        next_url = data.get("next")
-        episodes_url = next_url if isinstance(next_url, str) else ""
+        episodes_url = next_url
         pages += 1
     return fetched
 
