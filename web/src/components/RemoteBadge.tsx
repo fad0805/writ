@@ -10,15 +10,16 @@ export default function RemoteBadge({
   className?: string;
 }) {
   if (!url) return null;
-  let host = "";
-  try {
-    host = new URL(url).hostname;
-  } catch {
-    host = "";
-  }
   return (
-    <span className={`remote-badge ${className}`.trim()} title={url}>
-      <Icon name="globe" size={12} /> 원격{host ? ` · ${host}` : ""}
-    </span>
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`remote-link ${className}`.trim()}
+      title="원격 페이지 열기"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <Icon name="link" size={12} /> 원본 보기
+    </a>
   );
 }

@@ -3,9 +3,13 @@ import { render, screen } from "@testing-library/react";
 import RemoteBadge from "@/components/RemoteBadge";
 
 describe("RemoteBadge", () => {
-  it("shows the remote host", () => {
+  it("links to the remote page without showing the host", () => {
     render(<RemoteBadge url="https://remote.test/series/1" />);
-    expect(screen.getByText(/remote\.test/)).toHaveClass("remote-badge");
+    const link = screen.getByRole("link", { name: /원본 보기/ });
+    expect(link).toHaveClass("remote-link");
+    expect(link).toHaveAttribute("href", "https://remote.test/series/1");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(screen.queryByText(/remote\.test/)).toBeNull();
   });
 
   it("renders nothing without a url", () => {
