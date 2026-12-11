@@ -11,6 +11,7 @@ from fastapi import APIRouter, Form, HTTPException, Request
 
 from app.config.settings import SMTP_FROM, SMTP_PASSWORD, SMTP_PORT, SMTP_SERVER, SMTP_USER
 from app.core.activitypub import _fetch_remote_count, _resolve_actor
+from app.core.activitypub._inbound_series import sync_remote_series
 from app.core.auth import delete_user_sessions, hash_password
 from app.core.permissions import require_permission
 from app.core.timeline_stream import broadcast_refresh_notifs
@@ -155,6 +156,11 @@ def api_admin_refresh_profile(request: Request, user_id: int):
                 _s2.commit()
             _name = _reloaded.display_name if _reloaded else ""
             _username = _reloaded.username if _reloaded else ""
+        # 프로필만 갱신하면 시리즈 수가 그대로라, 원격 시리즈 컬렉션도 함께 동기화한다.
+        try:
+            sync_remote_series(user_id, max_pages=10)
+        except Exception:
+            logger.exception("Failed to sync series for user %s", user_id)
         log_admin_action(user.id, user.username, "refresh_profile", target_type="user", target_id=user_id, target_username=_username, ip_address=request.client.host if request.client else "")
         return {"ok": True, "display_name": _name}
     except HTTPException:
