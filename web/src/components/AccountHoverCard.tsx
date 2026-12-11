@@ -86,6 +86,21 @@ export function accountUsernameFromHref(href: string): string | null {
   }
 }
 
+function findScrollContainer(element: HTMLElement | null): HTMLElement | null {
+  let node = element?.parentElement ?? null;
+  while (node && node !== document.body) {
+    const overflowY = window.getComputedStyle(node).overflowY;
+    if (
+      (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay")
+      && node.scrollHeight > node.clientHeight
+    ) {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return document.querySelector<HTMLElement>(".main-content");
+}
+
 function positionFor(rect: DOMRect): React.CSSProperties {
   const width = Math.min(CARD_WIDTH, window.innerWidth - 16);
   let left = rect.left;
@@ -267,6 +282,8 @@ export default function AccountHoverCard() {
   const overAnchorRef = useRef(false);
   const overCardRef = useRef(false);
   const hideTimerRef = useRef<number | null>(null);
+  const cardScrollingRef = useRef(false);
+  const cardScrollTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     getCustomEmojis().then(setEmojis);
@@ -282,20 +299,41 @@ export default function AccountHoverCard() {
     }
   }, []);
 
+  const clearCardScrollTimer = useCallback(() => {
+    if (cardScrollTimerRef.current !== null) {
+      window.clearTimeout(cardScrollTimerRef.current);
+      cardScrollTimerRef.current = null;
+    }
+    cardScrollingRef.current = false;
+  }, []);
+
   const hide = useCallback(() => {
     clearHideTimer();
+    clearCardScrollTimer();
     anchorRef.current = null;
     overAnchorRef.current = false;
     overCardRef.current = false;
     setState(null);
-  }, [clearHideTimer]);
+  }, [clearHideTimer, clearCardScrollTimer]);
 
   const scheduleHide = useCallback(() => {
     clearHideTimer();
     hideTimerRef.current = window.setTimeout(() => {
-      if (!overAnchorRef.current && !overCardRef.current) hide();
+      if (!overAnchorRef.current && !overCardRef.current && !cardScrollingRef.current) hide();
     }, 220);
   }, [clearHideTimer, hide]);
+
+  const markCardScrolling = useCallback(() => {
+    cardScrollingRef.current = true;
+    if (cardScrollTimerRef.current !== null) {
+      window.clearTimeout(cardScrollTimerRef.current);
+    }
+    cardScrollTimerRef.current = window.setTimeout(() => {
+      cardScrollTimerRef.current = null;
+      cardScrollingRef.current = false;
+      if (!overCardRef.current) hide();
+    }, 250);
+  }, [hide]);
 
   const showForAnchor = useCallback((anchor: HTMLAnchorElement) => {
     const username = accountUsernameFromHref(anchor.getAttribute("href") || "");
@@ -384,6 +422,22 @@ export default function AccountHoverCard() {
     const onKeyDown = (e: KeyboardEvent) => { if (e.key === "Escape") hide(); };
     const onScroll = (e: Event) => {
       if (e.target instanceof Node && cardRef.current?.contains(e.target)) return;
+      const anchor = anchorRef.current;
+      if (!anchor || !anchor.isConnected) {
+        hide();
+        return;
+      }
+      if (overCardRef.current || cardScrollingRef.current) {
+        const rect = anchor.getBoundingClientRect();
+        if (rect.bottom < 0 || rect.top > window.innerHeight) {
+          hide();
+          return;
+        }
+        clearHideTimer();
+        markCardScrolling();
+        setState((prev) => prev ? { ...prev, rect } : prev);
+        return;
+      }
       hide();
     };
 
@@ -407,7 +461,7 @@ export default function AccountHoverCard() {
       window.removeEventListener("resize", hide);
       window.removeEventListener("decknavigate", hide);
     };
-  }, [clearHideTimer, hide, scheduleHide, showForAnchor]);
+  }, [clearHideTimer, hide, markCardScrolling, scheduleHide, showForAnchor]);
 
   const updateCard = useCallback((next: AccountCardData) => {
     cardCache.set(cacheKey(next.profile.username), { data: next, at: Date.now() });
@@ -418,6 +472,30 @@ export default function AccountHoverCard() {
       detail: { username: next.profile.username, isFollowing: next.is_following, followersCount: next.followers_count },
     }));
   }, []);
+
+  const handleWheel = (event: React.WheelEvent<HTMLDivElement>) => {
+    const card = cardRef.current;
+    if (!card) return;
+
+    // 카드 자체가 스크롤 가능하면 끝에 닿기 전까지는 카드 내부 스크롤을 우선한다.
+    if (card.scrollHeight > card.clientHeight + 1) {
+      const atTop = card.scrollTop <= 0;
+      const atBottom = card.scrollTop + card.clientHeight >= card.scrollHeight - 1;
+      if ((event.deltaY < 0 && !atTop) || (event.deltaY > 0 && !atBottom)) return;
+    }
+
+    const scroller = findScrollContainer(anchorRef.current)
+      || document.querySelector<HTMLElement>(".main-content");
+    if (!scroller) return;
+    const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
+    if (event.deltaY || event.deltaX) {
+      scroller.scrollBy({
+        top: event.deltaY * multiplier,
+        left: event.deltaX * multiplier,
+      });
+      markCardScrolling();
+    }
+  };
 
   const position = useMemo(() => state ? positionFor(state.rect) : null, [state]);
   if (!state || !position || typeof document === "undefined") return null;
@@ -430,6 +508,7 @@ export default function AccountHoverCard() {
       role="tooltip"
       data-no-account-hover
       data-deck-column={state.columnKind ?? undefined}
+      onWheel={handleWheel}
       onPointerEnter={() => { overCardRef.current = true; clearHideTimer(); }}
       onPointerLeave={(e) => {
         overCardRef.current = false;
