@@ -40,15 +40,23 @@ __all__ = [
 ]
 
 
-def _get_feed(user, tl_type, session, limit=10, offset=0, cursor=None):
+def _get_feed(user, tl_type, session, limit=10, offset=0, cursor=None,
+              list_member_ids=None, list_boost_hidden_ids=None):
     _base_opts = [selectinload(Post.author), selectinload(Post.parent)]
     user_id = user.id if user else None
 
     # 1. 권한 및 가시성 조건 계산
-    _following_ids, _local_ids, _visible_user_ids, visibility, _followed_tag_ids = _build_feed_criteria(user, session, tl_type)
+    _following_ids, _local_ids, _visible_user_ids, visibility, _followed_tag_ids = _build_feed_criteria(
+        user, session, tl_type, list_member_ids=list_member_ids
+    )
 
     # 2. 피드 포스트 수집 및 필터링
     filter_ctx = _load_user_filters(session, user) if user else None
+    if filter_ctx is not None and list_boost_hidden_ids:
+        # 리스트 멤버별 "부스트 숨기기"를 기존 팔로우 부스트 숨김과 동일하게 처리한다.
+        filter_ctx["boost_hidden_ids"] = set(filter_ctx["boost_hidden_ids"]) | {
+            int(uid) for uid in list_boost_hidden_ids
+        }
     posts = _fetch_filtered_posts(
         session, tl_type, user, limit, offset,
         _visible_user_ids, _local_ids, user_id, visibility,

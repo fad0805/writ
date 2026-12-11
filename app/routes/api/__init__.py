@@ -24,6 +24,7 @@ from app.routes.api._export import export_router
 from app.routes.api._feed import (
     feed_router,
 )
+from app.routes.api._lists import lists_router
 from app.routes.api._meta import meta_router
 from app.routes.api._migration import migration_router
 from app.routes.api._notices import notices_router
@@ -69,6 +70,7 @@ router.include_router(push_router)
 router.include_router(sessions_router)
 router.include_router(announcements_router)
 router.include_router(feed_router)
+router.include_router(lists_router)
 router.include_router(posts_router)
 router.include_router(post_create_router)
 router.include_router(reports_router)

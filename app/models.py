@@ -179,6 +179,44 @@ class TagFollow(Base):
     tag = relationship("Tag", lazy="selectin")
 
 
+class UserList(Base):
+    """사용자가 만든 비공개 계정 리스트.
+
+    Mastodon/Misskey의 리스트와 같이 서버 로컬 전용이며 ActivityPub으로
+    연합되지 않는다. 리스트에 담긴 계정의 글만 모아 보는 타임라인에 쓴다.
+    """
+    __tablename__ = "user_lists"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    title = Column(String(100), nullable=False, default="")
+    # Mastodon 4.x 호환 필드. 지금은 "list" 기본값만 사용하고 UI는 열지 않는다.
+    replies_policy = Column(String(16), default="list", nullable=False, server_default="list")
+    exclusive = Column(Boolean, default=False, nullable=False, server_default="0")
+    created_at = Column(DateTime(timezone=True), default=now)
+    updated_at = Column(DateTime(timezone=True), default=now, onupdate=now)
+
+    members = relationship("UserListMember", back_populates="list", cascade="all, delete-orphan",
+                           lazy="selectin", order_by="UserListMember.id")
+
+
+class UserListMember(Base):
+    __tablename__ = "user_list_members"
+    __table_args__ = (
+        UniqueConstraint("list_id", "member_id", name="uq_user_list_members_list_member"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    list_id = Column(Integer, ForeignKey("user_lists.id", ondelete="CASCADE"), nullable=False, index=True)
+    member_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    # 리스트 타임라인에서 이 멤버의 부스트(리부스트) 노출 여부.
+    show_boosts = Column(Boolean, default=True, nullable=False, server_default="1")
+    created_at = Column(DateTime(timezone=True), default=now)
+
+    list = relationship("UserList", back_populates="members", lazy="noload")
+    member = relationship("User", lazy="selectin")
+
+
 post_tags = Table(
     "post_tags", Base.metadata,
     Column("post_id", Integer, ForeignKey("posts.id"), primary_key=True),

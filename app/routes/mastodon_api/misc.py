@@ -240,15 +240,6 @@ def list_favourites(
 
 
 # ---------------------------------------------------------------------------
-# GET /api/v1/lists (stub)
-# ---------------------------------------------------------------------------
-@router.get("/v1/lists")
-def list_lists(request: Request, db: SASession = Depends(get_db)):
-    _require_bearer(request, db)
-    return []
-
-
-# ---------------------------------------------------------------------------
 # GET /api/v1/suggestions (stub)
 # ---------------------------------------------------------------------------
 @router.get("/v1/suggestions")

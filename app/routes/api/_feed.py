@@ -7,8 +7,9 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.core.auth import get_current_user, require_auth
+from app.core.auth import get_current_user, require_active_auth, require_auth
 from app.core.feed import _get_feed
+from app.core.lists import get_list_boost_hidden_ids, get_list_member_ids, get_owned_list
 from app.core.timeline_stream import add_post_stream, add_stream, remove_post_stream, remove_stream
 from app.core.visibility import _can_view
 from app.db.database import get_db, get_session
@@ -99,3 +100,38 @@ def api_timeline(request: Request, tl_type: str, limit: int = Query(10, le=100),
         tl_type = "home"
     feed, has_more, emojis, next_cursor = _get_feed(user, tl_type, s, limit=limit, offset=offset, cursor=_parse_cursor(cursor))
     return {"posts": feed, "timeline_type": tl_type, "has_more": has_more, "cursor": next_cursor, "_emojis": emojis}
+
+
+@feed_router.get("/timeline/list/{list_id}")
+def api_list_timeline(
+    request: Request,
+    list_id: str,
+    limit: int = Query(10, le=100),
+    offset: int = Query(0),
+    cursor: str | None = Query(None),
+    s: Session = Depends(get_db),
+):
+    user = require_active_auth(request)
+    try:
+        list_id_int = int(list_id)
+    except (TypeError, ValueError):
+        return JSONResponse({"error": "List not found"}, status_code=404)
+    lst = get_owned_list(s, user, list_id_int)
+    member_ids = get_list_member_ids(s, lst.id)
+    hidden_boost_ids = get_list_boost_hidden_ids(s, lst.id)
+    feed, has_more, emojis, next_cursor = _get_feed(
+        user, "list", s,
+        limit=limit,
+        offset=offset,
+        cursor=_parse_cursor(cursor),
+        list_member_ids=member_ids,
+        list_boost_hidden_ids=hidden_boost_ids,
+    )
+    return {
+        "posts": feed,
+        "timeline_type": "list",
+        "list_id": lst.id,
+        "has_more": has_more,
+        "cursor": next_cursor,
+        "_emojis": emojis,
+    }

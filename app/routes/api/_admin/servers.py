@@ -22,6 +22,8 @@ from app.models import (
     Notification,
     Post,
     User,
+    UserList,
+    UserListMember,
     Vote,
 )
 from app.utils.http import validate_url
@@ -418,6 +420,21 @@ def api_admin_remote_server_purge(domain: str, request: Request):
             for p in s.query(Post).filter(Post.author_id.in_(user_ids)).all():
                 s.query(Post).filter(Post.in_reply_to_id == p.id).update({"in_reply_to_id": None})
                 s.delete(p)
+            # Remove private list memberships/lists owned by the purged users
+            s.query(UserListMember).filter(
+                UserListMember.member_id.in_(user_ids)
+            ).delete(synchronize_session=False)
+            owned_list_ids = [
+                row[0]
+                for row in s.query(UserList.id).filter(UserList.user_id.in_(user_ids)).all()
+            ]
+            if owned_list_ids:
+                s.query(UserListMember).filter(
+                    UserListMember.list_id.in_(owned_list_ids)
+                ).delete(synchronize_session=False)
+                s.query(UserList).filter(
+                    UserList.id.in_(owned_list_ids)
+                ).delete(synchronize_session=False)
             # Finally delete the users
             s.query(User).filter(User.id.in_(user_ids)).delete(synchronize_session=False)
         # Delete AdminLog entries for this domain

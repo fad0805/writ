@@ -353,6 +353,9 @@ export default function Sidebar({ deckCollapsed = false, onToggleDeckCollapse }:
         <NavItem href="/favorites" active={isActive("/favorites")}>
           <Icon name="star_filled" /> 즐겨찾기
         </NavItem>
+        <NavItem href="/lists" active={isActive("/lists")}>
+          <Icon name="list" /> 리스트
+        </NavItem>
         <li className="nav-divider" />
         <NavItem href="/users/settings" active={isActive("/users/settings")}>
           <Icon name="settings_solid" /> 설정 관리

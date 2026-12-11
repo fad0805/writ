@@ -8,6 +8,7 @@ from app.routes.mastodon_api._common import MastodonAPIError
 from app.routes.mastodon_api.accounts import router as accounts_router
 from app.routes.mastodon_api.apps import router as apps_router
 from app.routes.mastodon_api.instance import router as instance_router
+from app.routes.mastodon_api.lists import router as lists_router
 from app.routes.mastodon_api.misc import router as misc_router
 from app.routes.mastodon_api.notifications import router as notifications_router
 from app.routes.mastodon_api.oauth import router as oauth_router
@@ -20,6 +21,7 @@ router = APIRouter()
 router.include_router(apps_router)
 router.include_router(accounts_router)
 router.include_router(timelines_router)
+router.include_router(lists_router)
 router.include_router(statuses_router)
 router.include_router(notifications_router)
 router.include_router(search_router)

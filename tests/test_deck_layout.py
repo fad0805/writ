@@ -72,3 +72,20 @@ def test_deck_layout_allows_duplicate_search_and_tag_columns(client, auth_cookie
         {"kind": "tag", "id": "tag-1", "tag": "writ"},
         {"kind": "tag", "id": "tag-2", "tag": "writ"},
     ]
+
+
+def test_deck_layout_supports_list_columns(client, auth_cookie):
+    _alice, cookie = auth_cookie("alice")
+
+    layout = [
+        {"kind": "list", "id": "list-1", "listId": 7, "listTitle": "친구들"},
+        {"kind": "list", "id": "list-2", "listId": 7, "listTitle": "중복"},
+        {"kind": "list", "id": "list-3", "listId": "bad"},
+        {"kind": "list", "id": "list-4", "listId": 8},
+    ]
+    r = client.post("/api/deck/layout", json={"columns": layout}, cookies=cookie)
+    assert r.status_code == 200, r.text
+    assert r.json()["columns"] == [
+        {"kind": "list", "id": "list-1", "listId": 7, "listTitle": "친구들"},
+        {"kind": "list", "id": "list-4", "listId": 8},
+    ]

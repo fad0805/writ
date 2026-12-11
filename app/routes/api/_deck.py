@@ -17,6 +17,7 @@ ALLOWED_KINDS = {
     "tag",
     "bookmarks",
     "favorites",
+    "list",
 }
 MAX_COLUMNS = 20
 
@@ -26,17 +27,22 @@ def _sanitize_columns(raw: object) -> list[dict]:
         raise HTTPException(status_code=400, detail="columns must be an array")
     columns: list[dict] = []
     seen_ids: set[str] = set()
+    seen_list_ids: set[int] = set()
     for item in raw:
         if isinstance(item, str):
             kind = item
             raw_id = None
             tag = None
             query = None
+            raw_list_id = None
+            raw_list_title = None
         elif isinstance(item, dict):
             kind = item.get("kind")
             raw_id = item.get("id")
             tag = item.get("tag")
             query = item.get("query")
+            raw_list_id = item.get("listId")
+            raw_list_title = item.get("listTitle")
         else:
             continue
         if not isinstance(kind, str) or kind not in ALLOWED_KINDS:
@@ -62,6 +68,17 @@ def _sanitize_columns(raw: object) -> list[dict]:
             search_query = query.strip()
             if search_query:
                 column["query"] = search_query[:128]
+        elif kind == "list":
+            try:
+                list_id = int(raw_list_id)
+            except (TypeError, ValueError):
+                continue
+            if list_id <= 0 or list_id in seen_list_ids:
+                continue
+            seen_list_ids.add(list_id)
+            column["listId"] = list_id
+            if isinstance(raw_list_title, str) and raw_list_title.strip():
+                column["listTitle"] = raw_list_title.strip()[:100]
         columns.append(column)
         if len(columns) >= MAX_COLUMNS:
             break

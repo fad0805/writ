@@ -1,8 +1,9 @@
 "use client";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import { api, type PostData } from "@/lib/api";
+import { api, type ListData, type PostData } from "@/lib/api";
 import Icon from "@/components/Icon";
 import { storageSet } from "@/lib/storage";
 import { useMediaQuery } from "@/lib/useMediaQuery";
@@ -28,6 +29,7 @@ import {
   type DeckDetailTarget,
 } from "@/components/deck/detail";
 import TimelineColumn from "@/components/deck/TimelineColumn";
+import ListColumn from "@/components/deck/ListColumn";
 import ListingColumn from "@/components/deck/ListingColumn";
 import NotificationsColumn from "@/components/deck/NotificationsColumn";
 import SearchColumn from "@/components/deck/SearchColumn";
@@ -56,8 +58,9 @@ export default function DeckPage() {
   const [globalRefresh, setGlobalRefresh] = useState(0);
   const [draggingKind, setDraggingKind] = useState<string | null>(null);
   const [showControls, setShowControls] = useState(false);
-  const [addKind, setAddKind] = useState<"search" | "tag" | null>(null);
+  const [addKind, setAddKind] = useState<"search" | "tag" | "list" | null>(null);
   const [addValue, setAddValue] = useState("");
+  const [deckLists, setDeckLists] = useState<ListData[]>([]);
   const [selectedColumnKind, setSelectedColumnKind] = useState<string | null>(null);
   const [selectedPostId, setSelectedPostId] = useState<number | null>(null);
   const [details, setDetails] = useState<DeckDetailMap>({});
@@ -76,6 +79,22 @@ export default function DeckPage() {
     router,
   });
   const userId = user?.id ?? null;
+
+  useEffect(() => {
+    if (!showControls || !userId) return;
+    let cancelled = false;
+    api
+      .getLists()
+      .then((data) => {
+        if (!cancelled) setDeckLists(data.lists);
+      })
+      .catch(() => {
+        if (!cancelled) setDeckLists([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showControls, userId]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -794,8 +813,29 @@ export default function DeckPage() {
     setAddValue("");
   };
 
+  const addListColumn = (list: ListData) => {
+    if (columnsRef.current.some((column) => column.kind === "list" && column.listId === list.id)) {
+      setAddKind(null);
+      setAddValue("");
+      return;
+    }
+    const column: DeckColumnConfig = {
+      kind: "list",
+      id: createColumnId("list"),
+      listId: list.id,
+      listTitle: list.title,
+    };
+    saveColumns([...columnsRef.current, column]);
+    setAddKind(null);
+    setAddValue("");
+  };
+
+  const availableListChoices = deckLists.filter(
+    (list) => !columns.some((column) => column.kind === "list" && column.listId === list.id),
+  );
+
   const toggleColumn = (kind: ColumnKind) => {
-    if (kind === "search" || kind === "tag") {
+    if (kind === "search" || kind === "tag" || kind === "list") {
       setAddKind(kind);
       setAddValue("");
       return;
@@ -905,6 +945,17 @@ export default function DeckPage() {
                   onOpenPost={openListPost}
                 />
               );
+            } else if (config.kind === "list" && config.listId) {
+              columnNode = (
+                <ListColumn
+                  key={config.id}
+                  listId={config.listId}
+                  frame={frame}
+                  globalRefresh={globalRefresh}
+                  selectedPostId={listSelectedPostId}
+                  onOpenPost={openListPost}
+                />
+              );
             } else if (config.kind === "bookmarks" || config.kind === "favorites") {
               columnNode = (
                 <ListingColumn
@@ -1005,7 +1056,7 @@ export default function DeckPage() {
               <div className="deck-controls-list">
                 {COLUMN_DEFS.map((def) => {
                   const count = columns.filter((c) => c.kind === def.kind).length;
-                  const addable = def.kind === "search" || def.kind === "tag";
+                  const addable = def.kind === "search" || def.kind === "tag" || def.kind === "list";
                   const active = !addable && count > 0;
                   return (
                     <Fragment key={def.kind}>
@@ -1045,7 +1096,52 @@ export default function DeckPage() {
                   );
                 })}
               </div>
-              {addKind && (
+              {addKind === "list" ? (
+                <div className="deck-controls-add">
+                  {availableListChoices.length > 0 ? (
+                    <>
+                      <select
+                        className="cw-input deck-controls-add-input"
+                        value={addValue || String(availableListChoices[0].id)}
+                        onChange={(event) => setAddValue(event.target.value)}
+                        aria-label="리스트 선택"
+                      >
+                        {availableListChoices.map((list) => (
+                          <option key={list.id} value={list.id}>
+                            {list.title}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-small btn-primary"
+                        onClick={() => {
+                          const selectedId = Number(addValue || availableListChoices[0].id);
+                          const selected = availableListChoices.find((list) => list.id === selectedId);
+                          if (selected) addListColumn(selected);
+                        }}
+                      >
+                        추가
+                      </button>
+                    </>
+                  ) : (
+                    <span className="deck-controls-empty">
+                      {deckLists.length === 0 ? "리스트가 없습니다. " : "추가할 리스트가 없습니다. "}
+                      <Link href="/lists">리스트 관리</Link>
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-small btn-outline"
+                    onClick={() => {
+                      setAddKind(null);
+                      setAddValue("");
+                    }}
+                  >
+                    취소
+                  </button>
+                </div>
+              ) : addKind && (
                 <form
                   className="deck-controls-add"
                   onSubmit={(event) => {

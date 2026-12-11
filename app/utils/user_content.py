@@ -15,6 +15,8 @@ from app.models import (
     SeriesFollow,
     SeriesMute,
     SeriesNotice,
+    UserList,
+    UserListMember,
     Vote,
 )
 
@@ -102,3 +104,18 @@ def purge_user_content(session: Session, user_id: int) -> None:
         session.query(Novel).filter(Novel.id.in_(novel_ids)).delete(
             synchronize_session=False
         )
+
+    # 비공개 리스트: 소유한 리스트와 다른 리스트의 멤버십을 모두 정리한다.
+    owned_list_ids = [
+        lid for (lid,) in session.query(UserList.id).filter_by(user_id=user_id).all()
+    ]
+    if owned_list_ids:
+        session.query(UserListMember).filter(
+            UserListMember.list_id.in_(owned_list_ids)
+        ).delete(synchronize_session=False)
+        session.query(UserList).filter(UserList.id.in_(owned_list_ids)).delete(
+            synchronize_session=False
+        )
+    session.query(UserListMember).filter(
+        UserListMember.member_id == user_id
+    ).delete(synchronize_session=False)

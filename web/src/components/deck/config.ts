@@ -10,6 +10,7 @@ export const COLUMN_DEFS = [
   { kind: "tag", label: "태그", icon: "tag" },
   { kind: "bookmarks", label: "북마크", icon: "bookmark_solid" },
   { kind: "favorites", label: "즐겨찾기", icon: "star_filled" },
+  { kind: "list", label: "리스트", icon: "list" },
 ] as const;
 
 export type ColumnKind = (typeof COLUMN_DEFS)[number]["kind"];
@@ -21,6 +22,8 @@ export interface DeckColumnConfig {
   id: string;
   tag?: string;
   query?: string;
+  listId?: number;
+  listTitle?: string;
 }
 
 export interface DeckFrameBase {
@@ -68,6 +71,9 @@ export function columnLabel(config: DeckColumnConfig): string {
   if (config.kind === "tag") {
     return config.tag ? `태그: #${config.tag}` : "태그";
   }
+  if (config.kind === "list") {
+    return config.listTitle ? `리스트: ${config.listTitle}` : "리스트";
+  }
   return COLUMN_DEFS.find((def) => def.kind === config.kind)?.label ?? config.kind;
 }
 
@@ -86,15 +92,28 @@ function normalizeId(value: unknown): string {
   return value.trim().slice(0, 128);
 }
 
+function normalizeListId(value: unknown): number | null {
+  const id = typeof value === "number" ? value : Number(value);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+function normalizeListTitle(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value.trim().slice(0, 100);
+}
+
 export function normalizeColumns(raw: unknown): DeckColumnConfig[] {
   if (!Array.isArray(raw)) return [];
   const valid: DeckColumnConfig[] = [];
   const seen = new Set<string>();
+  const seenListIds = new Set<number>();
   for (const item of raw) {
     let kind: unknown;
     let rawId: unknown;
     let rawTag: unknown;
     let rawQuery: unknown;
+    let rawListId: unknown;
+    let rawListTitle: unknown;
     if (typeof item === "string") {
       kind = item;
     } else if (item && typeof item === "object" && "kind" in item) {
@@ -103,11 +122,15 @@ export function normalizeColumns(raw: unknown): DeckColumnConfig[] {
         id?: unknown;
         tag?: unknown;
         query?: unknown;
+        listId?: unknown;
+        listTitle?: unknown;
       };
       kind = record.kind;
       rawId = record.id;
       rawTag = record.tag;
       rawQuery = record.query;
+      rawListId = record.listId;
+      rawListTitle = record.listTitle;
     } else {
       continue;
     }
@@ -124,6 +147,11 @@ export function normalizeColumns(raw: unknown): DeckColumnConfig[] {
     } else if (kind === "search") {
       const query = normalizeQuery(rawQuery);
       valid.push(query ? { kind, id, query } : { kind, id });
+    } else if (kind === "list") {
+      const listId = normalizeListId(rawListId);
+      if (listId === null || seenListIds.has(listId)) continue;
+      seenListIds.add(listId);
+      valid.push({ kind, id, listId, listTitle: normalizeListTitle(rawListTitle) });
     } else {
       valid.push({ kind, id });
     }

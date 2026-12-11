@@ -4,6 +4,7 @@ from sqlalchemy import String, and_, cast, or_
 from sqlalchemy.orm import Session as SASession
 
 from app.config.settings import BASE_URL
+from app.core.lists import get_list_boost_hidden_ids, get_list_member_ids, get_owned_list
 from app.db.database import get_db
 from app.models import Bookmark, Boost, Follow, Like, Post, Tag, TagFollow, User
 from app.routes.api.interactions._common import _json_array_has_user
@@ -139,6 +140,95 @@ def home_timeline(
                 parent = _parent_map.get(p.in_reply_to_id)
                 if parent and parent.author_id not in following_set and parent.author_id != user.id:
                     continue
+            s = _status_json(p, db, viewer=user, _boosted_ids=_boosted_ids,
+                             _liked_ids=_liked_ids, _bookmarked_ids=_bookmarked_ids, **maps)
+            if s:
+                result.append(s)
+    return result
+
+
+# ---------------------------------------------------------------------------
+# GET /api/v1/timelines/list/:list_id
+# ---------------------------------------------------------------------------
+@router.get("/v1/timelines/list/{list_id}")
+def list_timeline(
+    list_id: str,
+    request: Request,
+    db: SASession = Depends(get_db),
+    max_id: str | None = None,
+    since_id: str | None = None,
+    min_id: str | None = None,
+    limit: int = Query(default=20, le=100),
+):
+    user = _require_bearer(request, db)
+    try:
+        list_id_int = int(list_id)
+    except (TypeError, ValueError):
+        raise MastodonAPIError(status_code=404, detail="Record not found") from None
+
+    lst = get_owned_list(db, user, list_id_int)
+    member_ids = get_list_member_ids(db, lst.id)
+    if not member_ids:
+        return []
+    hidden_boost_ids = get_list_boost_hidden_ids(db, lst.id)
+
+    # 리스트 멤버의 글만. followers 공개 글은 _timeline_filter의 _can_view가
+    # 팔로우 관계를 확인해 걸러준다(팔로우하지 않은 멤버의 비공개 글 차단).
+    visible_author_ids = member_ids | {user.id}
+    q = db.query(Post).filter(
+        Post.author_id.in_(member_ids),
+        Post.is_deleted == False,
+        Post.visibility.in_(["public", "home", "followers"]),
+        or_(
+            Post.parent == None,
+            Post.parent.has(Post.author_id.in_(visible_author_ids)),
+        ),
+    )
+    if hidden_boost_ids:
+        # 멤버별 "부스트 보이기" 설정을 끈 경우 그 멤버의 부스트 포인터를 제외.
+        q = q.filter(or_(Post.boost_of_id == None, ~Post.author_id.in_(hidden_boost_ids)))
+
+    if max_id:
+        q = q.filter(Post.id < int(max_id))
+    if since_id:
+        q = q.filter(Post.id > int(since_id))
+    if min_id:
+        q = q.filter(Post.id > int(min_id))
+
+    posts = q.order_by(Post.id.desc()).limit(limit).all()
+
+    filter_ctx = _load_user_filters(db, user)
+    filter_ctx["boost_hidden_ids"] = set(filter_ctx["boost_hidden_ids"]) | hidden_boost_ids
+    posts = _timeline_filter(
+        posts, db, user, "list", member_ids, filter_ctx,
+    )
+
+    post_ids = [p.id for p in posts]
+    _liked_ids = {r[0] for r in db.query(Like.post_id).filter(
+        Like.user_id == user.id,
+        or_(Like.reaction == STAR_REACTION, Like.reaction.is_(None)),
+        Like.post_id.in_(post_ids)
+    ).all()} if post_ids else set()
+    _boosted_ids = {r[0] for r in db.query(Boost.post_id).filter(
+        Boost.user_id == user.id, Boost.post_id.in_(post_ids)
+    ).all()} if post_ids else set()
+    _bookmarked_ids = {r[0] for r in db.query(Bookmark.post_id).filter(
+        Bookmark.user_id == user.id, Bookmark.post_id.in_(post_ids)
+    ).all()} if post_ids else set()
+
+    _original_map = _load_posts_by_id(db, [p.boost_of_id for p in posts])
+    maps = _build_status_maps(posts, db, user)
+    result = []
+    for p in posts:
+        if p.boost_of_id:
+            original = _original_map.get(p.boost_of_id)
+            if original and not original.is_deleted:
+                s = _boost_status_json(p, original, db, viewer=user,
+                                       _boosted_ids=_boosted_ids, _liked_ids=_liked_ids,
+                                       _bookmarked_ids=_bookmarked_ids, **maps)
+                if s:
+                    result.append(s)
+        else:
             s = _status_json(p, db, viewer=user, _boosted_ids=_boosted_ids,
                              _liked_ids=_liked_ids, _bookmarked_ids=_bookmarked_ids, **maps)
             if s:

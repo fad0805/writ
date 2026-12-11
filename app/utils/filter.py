@@ -5,6 +5,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.core.visibility import _can_view
 from app.models import Follow, KeywordMute, Post, SeriesMute, UserBlock, UserMute
 
 # 유저별 필터 데이터 TTL 캐시. 브로드캐스트/타임라인마다 반복되는 5회의 쿼리를 줄인다.
@@ -127,14 +128,34 @@ def should_deliver_post(post, session: Session, user, tl_type: str,
         and _post_has_followed_tag(post, followed_tag_ids)
     )
 
+    # 리스트는 팔로우하지 않은 계정도 담을 수 있으므로, followers 공개 글은
+    # 실제 팔로우 관계를 _can_view로 확인해 걸러낸다. (부스트 포인터 자체는
+    # public이므로 아래 원글 검사에서 별도로 확인한다.)
+    if tl_type == "list" and not _can_view(post, user, session):
+        return False
+
     # --- Boost visibility check (boost pointer가 가리키는 원글이 followers-only면 팔로워만 통과) ---
-    if post.boost_of_id and tl_type in ("home", "social"):
+    if post.boost_of_id and tl_type in ("home", "social", "list"):
         if filter_ctx is not None and "boost_originals" in filter_ctx:
             _orig = filter_ctx["boost_originals"].get(post.boost_of_id)
         else:
             _orig = session.query(Post).filter_by(id=post.boost_of_id).first()
-        if _orig and _orig.visibility == "followers" and _orig.author_id not in following_set:
+        if not _orig or not _can_view(_orig, user, session):
             return False
+        if (tl_type in ("home", "social")
+                and _orig.visibility == "followers"
+                and _orig.author_id not in following_set):
+            return False
+        # 리스트 답글 정책: 부스트된 원글이 리스트 밖 사용자에게 보내는 답글이면 숨긴다.
+        if tl_type == "list" and _orig.in_reply_to_id:
+            parent = session.query(Post).filter_by(id=_orig.in_reply_to_id).first()
+            parent_author_id = parent.author_id if parent else None
+            if parent_author_id is None:
+                return False
+            if (parent_author_id not in following_set
+                    and parent_author_id != user.id
+                    and _orig.author_id != user.id):
+                return False
 
     # --- 부스트 숨김 (per-follow show_boosts=False면 그 유저의 부스트만 제외) ---
     if is_boosted and filter_ctx and post.author_id in filter_ctx.get("boost_hidden_ids", ()):
@@ -228,7 +249,7 @@ def _timeline_filter(posts, session: Session, user, tl_type, following_ids,
 
     # Pre-load parent authors for reply filtering (batch optimization)
     filter_ctx["parent_authors"] = {}
-    if tl_type in ("home", "social"):
+    if tl_type in ("home", "social", "list"):
         parent_ids = {p.in_reply_to_id for p in posts if p.author_id != user.id and p.in_reply_to_id}
         if parent_ids:
             for pp in session.query(Post).filter(Post.id.in_(parent_ids)).all():
@@ -236,7 +257,7 @@ def _timeline_filter(posts, session: Session, user, tl_type, following_ids,
 
     # Pre-load boost originals for boost visibility filtering (batch optimization)
     filter_ctx["boost_originals"] = {}
-    if tl_type in ("home", "social"):
+    if tl_type in ("home", "social", "list"):
         boost_ids = {p.boost_of_id for p in posts if p.boost_of_id}
         if boost_ids:
             for _bo in session.query(Post).filter(Post.id.in_(boost_ids)).all():

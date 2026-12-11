@@ -10,6 +10,7 @@ import { hashColor } from "@/lib/avatar";
 import Link from "next/link";
 import Avatar from "@/components/Avatar";
 import MentionModal from "@/components/MentionModal";
+import AddToListModal from "@/components/AddToListModal";
 import ClickableCover from "@/components/ClickableCover";
 import RemoteBadge from "@/components/RemoteBadge";
 import ConfirmModal from "@/components/ConfirmModal";
@@ -55,6 +56,7 @@ export default function ProfileView({
 }) {
   const router = useRouter();
   const [showMention, setShowMention] = useState(false);
+  const [showAddToList, setShowAddToList] = useState(false);
   const [showRemoveFollower, setShowRemoveFollower] = useState(false);
   const [showNote, setShowNote] = useState(false);
   const [emojiMap, setEmojiMap] = useState<CustomEmoji[]>([]);
@@ -384,6 +386,16 @@ export default function ProfileView({
                   </>
                 )}
                 {!isMine && (
+                  <button
+                    className="action-btn"
+                    title="리스트에 추가"
+                    aria-label="리스트에 추가"
+                    onClick={(e) => { e.preventDefault(); setShowAddToList(true); }}
+                  >
+                    <Icon name="list" size={14} />
+                  </button>
+                )}
+                {!isMine && (
                   <div className="profile-corner-mute-block" style={{ display: "flex", gap: 4 }}>
                     {isMutedUser ? (
                       <button className="action-btn btn-action-sm" style={{ color: "var(--danger)", fontSize: "0.75em" }}
@@ -486,6 +498,7 @@ export default function ProfileView({
         </div>
       )}
       {showMention && <MentionModal username={profile.username} onClose={() => setShowMention(false)} onDone={() => setShowMention(false)} />}
+      {showAddToList && <AddToListModal user={profile} onClose={() => setShowAddToList(false)} />}
       {showRemoveFollower && (
         <ConfirmModal
           message="팔로워를 삭제하시겠습니까?"

@@ -26,3 +26,18 @@ describe("deck column config", () => {
     ]);
   });
 });
+
+describe("deck list columns", () => {
+  it("keeps list columns with a valid list id and dedupes the same list", () => {
+    const columns = normalizeColumns([
+      { kind: "list", id: "list-1", listId: 7, listTitle: "친구들" },
+      { kind: "list", id: "list-2", listId: 7, listTitle: "중복" },
+      { kind: "list", id: "list-3", listId: "bad" },
+      { kind: "list", id: "list-4", listId: 8 },
+    ]);
+    expect(columns).toEqual([
+      { kind: "list", id: "list-1", listId: 7, listTitle: "친구들" },
+      { kind: "list", id: "list-4", listId: 8, listTitle: "" },
+    ]);
+  });
+});

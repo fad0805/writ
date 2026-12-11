@@ -343,11 +343,27 @@ export interface TagPageData {
   has_more: boolean;
 }
 
+export interface ListData {
+  id: number;
+  title: string;
+  replies_policy: string;
+  exclusive: boolean;
+  member_count: number;
+  contains_member?: boolean;
+  created_at?: string | null;
+}
+
+export interface ListMember extends User {
+  show_boosts: boolean;
+}
+
 export interface DeckLayoutColumn {
   kind: string;
   id?: string;
   tag?: string;
   query?: string;
+  listId?: number;
+  listTitle?: string;
 }
 
 export interface NoticeData {
@@ -424,6 +440,39 @@ export const api = {
   timeline: (type: string = "home", limit: number = 10, cursor?: string | null) =>
     request<{ posts: PostData[]; timeline_type: string; has_more: boolean; cursor?: string | null; _emojis?: { keyword: string; file_name: string; url: string; aliases: string[] }[] }>(
       `/api/timeline/${type}?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`
+    ),
+
+  // Lists
+  getLists: (memberId?: number) =>
+    request<{ lists: ListData[] }>(`/api/lists${memberId != null ? `?member_id=${memberId}` : ""}`),
+  createList: (title: string) =>
+    request<{ list: ListData }>("/api/lists", { method: "POST", body: JSON.stringify({ title }) }),
+  updateList: (id: number, title: string) =>
+    request<{ list: ListData }>(`/api/lists/${id}/update`, { method: "POST", body: JSON.stringify({ title }) }),
+  deleteList: (id: number) =>
+    request<{ ok: boolean }>(`/api/lists/${id}/delete`, { method: "POST" }),
+  getListMembers: (id: number, limit = 50, offset = 0) =>
+    request<{ users: ListMember[]; total: number; has_more: boolean }>(
+      `/api/lists/${id}/members?limit=${limit}&offset=${offset}`
+    ),
+  addListMembers: (id: number, userIds: number[]) =>
+    request<{ ok: boolean; added: number }>(`/api/lists/${id}/members`, {
+      method: "POST",
+      body: JSON.stringify({ user_ids: userIds }),
+    }),
+  removeListMembers: (id: number, userIds: number[]) =>
+    request<{ ok: boolean }>(`/api/lists/${id}/members/remove`, {
+      method: "POST",
+      body: JSON.stringify({ user_ids: userIds }),
+    }),
+  updateListMemberBoosts: (id: number, userId: number, showBoosts: boolean) =>
+    request<{ ok: boolean; show_boosts: boolean }>(`/api/lists/${id}/members/${userId}/boosts`, {
+      method: "POST",
+      body: JSON.stringify({ show_boosts: showBoosts }),
+    }),
+  listTimeline: (id: number, limit = 20, cursor?: string | null) =>
+    request<{ posts: PostData[]; timeline_type: string; list_id: number; has_more: boolean; cursor?: string | null; _emojis?: { keyword: string; file_name: string; url: string; aliases: string[] }[] }>(
+      `/api/timeline/list/${id}?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`
     ),
 
   // Deck layout

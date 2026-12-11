@@ -223,7 +223,11 @@ def required_scope_for_request(method: str, path: str) -> str | None:
     if path.startswith("/v1/follow_requests"):
         return "read:follows"
     if path.startswith("/v1/lists"):
-        return "read:lists"
+        if method in ("GET", "HEAD"):
+            return "read:lists"
+        return "write:lists"
+    if path.startswith("/v1/timelines/list/"):
+        return "read:statuses"
     if path.startswith("/v1/conversations"):
         return "read:conversations"
     if path.startswith("/v1/timelines/home"):
