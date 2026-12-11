@@ -952,6 +952,7 @@ export default function DeckPage() {
                   listId={config.listId}
                   frame={frame}
                   globalRefresh={globalRefresh}
+                  viewerId={user?.id ?? null}
                   selectedPostId={listSelectedPostId}
                   onOpenPost={openListPost}
                 />

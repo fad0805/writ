@@ -161,6 +161,21 @@ def should_deliver_post(post, session: Session, user, tl_type: str,
     if is_boosted and filter_ctx and post.author_id in filter_ctx.get("boost_hidden_ids", ()):
         return False
 
+    # --- 리스트 답글 정책: 부모가 리스트 멤버이거나 본인일 때만 노출 ---
+    if tl_type == "list" and not is_boosted and (post.in_reply_to_id or post.in_reply_to_ap_id):
+        if not post.in_reply_to_id:
+            return False
+        cached_parents = filter_ctx.get("parent_authors", {}) if filter_ctx else {}
+        if post.in_reply_to_id in cached_parents:
+            parent_author_id = cached_parents[post.in_reply_to_id]
+        else:
+            parent = session.query(Post).filter_by(id=post.in_reply_to_id).first()
+            parent_author_id = parent.author_id if parent else None
+        if parent_author_id is None:
+            return False
+        if parent_author_id not in following_set and parent_author_id != user.id:
+            return False
+
     # --- 1. 블록/뮤트/키워드 (최우선 — 멘션보다 우선) ---
     if filter_ctx:
         if post.author_id in filter_ctx["hidden_ids"]:

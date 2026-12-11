@@ -11,8 +11,11 @@ async function safeClose(writer: WritableStreamDefaultWriter) {
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const tlType = searchParams.get("type") || "home";
+  const listId = searchParams.get("list_id");
   const apiHost = process.env.API_HOST || "http://localhost:8000";
-  const backendUrl = new URL(`${apiHost}/api/timeline/stream?type=${tlType}`);
+  const backendUrl = new URL(`${apiHost}/api/timeline/stream`);
+  backendUrl.searchParams.set("type", tlType);
+  if (listId) backendUrl.searchParams.set("list_id", listId);
   const cookie = request.headers.get("cookie") || "";
 
   const { readable, writable } = new TransformStream();

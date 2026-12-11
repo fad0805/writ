@@ -40,13 +40,19 @@ async def api_timeline_stream(
     request: Request,
     tl_type: str = "home",
     type_: str | None = Query(None, alias="type"),
+    list_id: int | None = Query(None),
 ):
     if type_:
         tl_type = type_
     user = require_auth(request)
-    if tl_type not in TIMELINE_LABELS:
+    if tl_type == "list":
+        if list_id is None:
+            return JSONResponse({"error": "list_id is required"}, status_code=400)
+        with get_session() as s:
+            get_owned_list(s, user, list_id)
+    elif tl_type not in TIMELINE_LABELS:
         tl_type = "home"
-    sid, q = add_stream(user.id, tl_type)
+    sid, q = add_stream(user.id, tl_type, list_id=list_id if tl_type == "list" else None)
     async def event_gen():
         try:
             while True:

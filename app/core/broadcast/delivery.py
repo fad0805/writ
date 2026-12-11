@@ -10,6 +10,7 @@ from app.core.broadcast.queries import (
     _load_author_is_local,
     _load_follower_ids,
     _load_home_follow_map,
+    _load_list_stream_map,
     _load_post_for_filter,
     _load_stream_users,
     _load_tag_follow_map,
@@ -48,6 +49,7 @@ def broadcast_post(
             home_uids, stream_users = _load_stream_users(s, _streams)
             home_follows = _load_home_follow_map(s, home_uids)
             tag_follows = _load_tag_follow_map(s, home_uids)
+            list_streams = _load_list_stream_map(s, _streams)
             _db_post = _load_post_for_filter(
                 s, post_json.get("id"), post_json.get("_boost_pointer_id"))
             _post_tag_ids = {
@@ -86,7 +88,31 @@ def broadcast_post(
                 uid = info["user_id"]
                 tl = info["tl_type"]
                 followed_tag_ids = tag_follows.get(uid, set())
-                if post_json.get("type") != "update" and not _should_deliver_fast(uid, tl, post_author_id, post_visibility, follower_ids, author_is_local, mentioned_ids):
+                if tl == "list":
+                    list_data = list_streams.get(int(info.get("list_id") or 0))
+                    member_ids = list_data["members"] if list_data else set()
+                    if post_author_id not in member_ids:
+                        continue
+                    if not _db_post:
+                        continue
+                    if uid not in _filter_cache:
+                        _ctx = _load_user_filters(s, stream_users.get(uid))
+                        if _ctx is not None and _boost_originals:
+                            _ctx = dict(_ctx, boost_originals=_boost_originals)
+                        _filter_cache[uid] = _ctx
+                    base_ctx = _filter_cache[uid]
+                    list_ctx = dict(base_ctx) if base_ctx is not None else None
+                    if list_ctx is not None:
+                        list_ctx["boost_hidden_ids"] = (
+                            set(list_ctx.get("boost_hidden_ids", ()))
+                            | list_data["hidden_boosts"]
+                        )
+                    if not should_deliver_post(
+                        _db_post, s, stream_users.get(uid), "list",
+                        member_ids, list_ctx,
+                    ):
+                        continue
+                elif post_json.get("type") != "update" and not _should_deliver_fast(uid, tl, post_author_id, post_visibility, follower_ids, author_is_local, mentioned_ids):
                     # 팔로우한 해시태그가 달린 공개 글은 작성자를 팔로우하지
                     # 않아도 홈/소셜 스트림으로 전달한다.
                     if not (

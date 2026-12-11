@@ -3,23 +3,31 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, PostData } from "@/lib/api";
 import PostCard from "@/components/PostCard";
 import { injectEmojis } from "@/lib/emojis";
+import { onTimelineStream } from "@/lib/timelineStream";
 import DeckColumnFrame from "./DeckColumnFrame";
 import DeckScrollBody from "./DeckScrollBody";
 import type { DeckFrameBase } from "./config";
 import { PAGE_SIZE } from "./config";
-import { mergeUniquePosts } from "./helpers";
+import {
+  mergeStreamUpdate,
+  mergeUniquePosts,
+  normalizeIncomingBoost,
+  type StreamPostData,
+} from "./helpers";
 import { useDeckPostShortcuts } from "./useDeckPostShortcuts";
 
 export default function ListColumn({
   listId,
   frame,
   globalRefresh,
+  viewerId,
   selectedPostId,
   onOpenPost,
 }: {
   listId: number;
   frame: DeckFrameBase;
   globalRefresh: number;
+  viewerId: number | null;
   selectedPostId: number | null;
   onOpenPost?: (post: PostData) => void;
 }) {
@@ -62,6 +70,58 @@ export default function ListColumn({
       cancelled = true;
     };
   }, [requestKey, listId]);
+
+  useEffect(() => {
+    const deleted = new Set<number>();
+    return onTimelineStream("list", (raw) => {
+      try {
+        const data = JSON.parse(raw) as StreamPostData;
+        if (data._emojis) injectEmojis(data._emojis);
+        if (typeof data.id !== "number") return;
+
+        if (data.type === "delete") {
+          deleted.add(data.id);
+          setPosts((prev) => prev.filter((post) => post.id !== data.id));
+          return;
+        }
+        if (data.type === "update") {
+          setPosts((prev) =>
+            prev.map((post) => {
+              if (post.id === data.id) return mergeStreamUpdate(post, data);
+              if (post.boost_of_id === data.id) {
+                return { ...mergeStreamUpdate(post, data), id: post.id };
+              }
+              return post;
+            }),
+          );
+          return;
+        }
+        if (data.type === "profile_update") {
+          if (data.avatar && data.user_id != null) {
+            const avatar = data.avatar;
+            const userId = data.user_id;
+            setPosts((prev) =>
+              prev.map((post) =>
+                post.author?.id === userId
+                  ? { ...post, author: { ...post.author, avatar } }
+                  : post,
+              ),
+            );
+          }
+          return;
+        }
+        if (deleted.has(data.id)) return;
+        const post = normalizeIncomingBoost(data, viewerId);
+        setPosts((prev) =>
+          prev.some((existing) => existing.id === post.id)
+            ? prev
+            : [post, ...prev].slice(0, 200),
+        );
+      } catch {
+        // Ignore malformed stream events.
+      }
+    }, listId);
+  }, [listId, viewerId]);
 
   const loadMore = useCallback(async () => {
     if (loadingMoreRef.current || !hasMore) return;

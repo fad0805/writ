@@ -9,14 +9,17 @@ interface StreamEntry {
 
 const streams = new Map<string, StreamEntry>();
 
-export function onTimelineStream(type: string, handler: Handler): () => void {
+export function onTimelineStream(type: string, handler: Handler, listId?: number): () => void {
   if (typeof window === "undefined" || typeof EventSource === "undefined") {
     return () => {};
   }
 
-  let entry = streams.get(type);
+  const key = listId != null ? `${type}:${listId}` : type;
+  let entry = streams.get(key);
   if (!entry) {
-    const es = new EventSource(`/api/timeline/stream?type=${encodeURIComponent(type)}`);
+    const params = new URLSearchParams({ type });
+    if (listId != null) params.set("list_id", String(listId));
+    const es = new EventSource(`/api/timeline/stream?${params.toString()}`);
     const handlers = new Set<Handler>();
     es.onmessage = (event) => {
       for (const fn of handlers) {
@@ -28,7 +31,7 @@ export function onTimelineStream(type: string, handler: Handler): () => void {
       }
     };
     entry = { es, handlers };
-    streams.set(type, entry);
+    streams.set(key, entry);
   }
 
   entry.handlers.add(handler);
@@ -37,7 +40,7 @@ export function onTimelineStream(type: string, handler: Handler): () => void {
     current.handlers.delete(handler);
     if (current.handlers.size === 0) {
       current.es.close();
-      streams.delete(type);
+      streams.delete(key);
     }
   };
 }

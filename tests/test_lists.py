@@ -257,3 +257,18 @@ def test_purge_user_content_removes_lists_and_memberships(client, make_user, aut
         assert s.query(UserList).filter_by(id=own_list_id).first() is None
         assert s.query(UserListMember).filter_by(list_id=other_list_id, member_id=owner.id).first() is None
         assert s.query(UserList).filter_by(id=other_list_id).first() is not None
+
+
+def test_list_stream_endpoint_requires_owned_list(client, auth_cookie):
+    _owner, cookies = auth_cookie("owner")
+    _other, other_cookies = auth_cookie("other")
+    lst = _create_list(client, cookies)
+
+    r = client.get("/api/timeline/stream?type=list", cookies=cookies)
+    assert r.status_code == 400
+
+    r = client.get(
+        f"/api/timeline/stream?type=list&list_id={lst['id']}",
+        cookies=other_cookies,
+    )
+    assert r.status_code == 404

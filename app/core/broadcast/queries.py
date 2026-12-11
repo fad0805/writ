@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 
-from app.models import Follow, Post, TagFollow, User
+from app.models import Follow, Post, TagFollow, User, UserListMember
 
 
 def _load_follower_ids(session: Session, author_id: int) -> set[int]:
@@ -56,6 +56,30 @@ def _load_tag_follow_map(session: Session, home_uids: set[int]) -> dict[int, set
         ).all():
             tag_follows.setdefault(int(user_id), set()).add(int(tag_id))
     return tag_follows
+
+
+def _load_list_stream_map(session: Session, streams: dict[int, dict]) -> dict[int, dict]:
+    """list_id -> {"members": set[int], "hidden_boosts": set[int]}."""
+    list_ids = {
+        int(info["list_id"])
+        for info in streams.values()
+        if info.get("tl_type") == "list" and info.get("list_id")
+    }
+    result: dict[int, dict] = {}
+    if not list_ids:
+        return result
+    rows = session.query(
+        UserListMember.list_id,
+        UserListMember.member_id,
+        UserListMember.show_boosts,
+    ).filter(UserListMember.list_id.in_(list_ids)).all()
+    for list_id, member_id, show_boosts in rows:
+        entry = result.setdefault(int(list_id), {"members": set(), "hidden_boosts": set()})
+        member_id_int = int(member_id)
+        entry["members"].add(member_id_int)
+        if not show_boosts:
+            entry["hidden_boosts"].add(member_id_int)
+    return result
 
 
 def _load_post_for_filter(session: Session, post_id: int | None,

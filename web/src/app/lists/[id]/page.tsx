@@ -9,6 +9,8 @@ import InfiniteScroll from "@/components/InfiniteScroll";
 import Icon from "@/components/Icon";
 import ListMembersModal from "@/components/ListMembersModal";
 import { injectEmojis } from "@/lib/emojis";
+import { onTimelineStream } from "@/lib/timelineStream";
+import { mergeStreamUpdate, normalizeIncomingBoost, type StreamPostData } from "@/components/deck/helpers";
 
 const LIMIT = 20;
 
@@ -60,6 +62,59 @@ export default function ListTimelinePage() {
     setError("");
     void loadPosts();
   }, [loadPosts]);
+
+  useEffect(() => {
+    if (!user || !Number.isFinite(listId)) return;
+    const deleted = new Set<number>();
+    return onTimelineStream("list", (raw) => {
+      try {
+        const data = JSON.parse(raw) as StreamPostData;
+        if (data._emojis) injectEmojis(data._emojis);
+        if (typeof data.id !== "number") return;
+
+        if (data.type === "delete") {
+          deleted.add(data.id);
+          setPosts((prev) => prev.filter((post) => post.id !== data.id));
+          return;
+        }
+        if (data.type === "update") {
+          setPosts((prev) =>
+            prev.map((post) => {
+              if (post.id === data.id) return mergeStreamUpdate(post, data);
+              if (post.boost_of_id === data.id) {
+                return { ...mergeStreamUpdate(post, data), id: post.id };
+              }
+              return post;
+            }),
+          );
+          return;
+        }
+        if (data.type === "profile_update") {
+          if (data.avatar && data.user_id != null) {
+            const avatar = data.avatar;
+            const userId = data.user_id;
+            setPosts((prev) =>
+              prev.map((post) =>
+                post.author?.id === userId
+                  ? { ...post, author: { ...post.author, avatar } }
+                  : post,
+              ),
+            );
+          }
+          return;
+        }
+        if (deleted.has(data.id)) return;
+        const post = normalizeIncomingBoost(data, user.id);
+        setPosts((prev) =>
+          prev.some((existing) => existing.id === post.id)
+            ? prev
+            : [post, ...prev].slice(0, 200),
+        );
+      } catch {
+        // Ignore malformed stream events.
+      }
+    }, listId);
+  }, [listId, user]);
 
   const loadMore = useCallback(async () => {
     if (loadingMore || !hasMore) return;

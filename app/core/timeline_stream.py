@@ -33,12 +33,17 @@ def _enqueue(queue: asyncio.Queue, item: str):
             queue.put_nowait(item)
 
 
-def add_stream(user_id: int, tl_type: str) -> tuple[int, asyncio.Queue]:
+def add_stream(user_id: int, tl_type: str, list_id: int | None = None) -> tuple[int, asyncio.Queue]:
     global _counter
     _set_loop()
     _counter += 1
     q: asyncio.Queue = asyncio.Queue(maxsize=50)
-    _streams[_counter] = {"queue": q, "user_id": user_id, "tl_type": tl_type}
+    _streams[_counter] = {
+        "queue": q,
+        "user_id": user_id,
+        "tl_type": tl_type,
+        "list_id": list_id,
+    }
     return _counter, q
 
 
