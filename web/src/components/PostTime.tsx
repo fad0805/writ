@@ -17,10 +17,10 @@ export function formatPostTime(createdAt: string | null, now: number): string {
     if (diff < HOUR) return `${Math.floor(diff / MINUTE)}분 전`;
     return `${Math.floor(diff / HOUR)}시간 전`;
   }
-  return new Date(t).toLocaleString("ko-KR", {
-    year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hour12: false,
-  }).replace(/\.\s*/g, "-").replace(/-(\d{2}:\d{2})$/, " $1");
+  const date = new Date(t);
+  const isThisYear = date.getFullYear() === new Date(now).getFullYear();
+  const time = date.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
+  return `${isThisYear ? "" : `${date.getFullYear()}년 `}${date.getMonth() + 1}월 ${date.getDate()}일 ${time}`;
 }
 
 function refreshInterval(createdAt: string | null): number {
