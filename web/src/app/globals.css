@@ -1330,6 +1330,10 @@ img.custom-emoji:hover {
 .visibility-selector label:has(input[value="followers"]) .icon-wrap { color: #81c784; }
 .visibility-selector label:has(input[value="private"]) .icon-wrap { color: #81c784; }
 .visibility-selector label:has(input[value="mention"]) .icon-wrap { color: #ffb74d; }
+.visibility-selector label:has(input[value="ongoing"]) .icon-wrap { color: #81c784; }
+.visibility-selector label:has(input[value="hiatus"]) .icon-wrap { color: #ffb74d; }
+.visibility-selector label:has(input[value="discontinued"]) .icon-wrap { color: var(--danger); }
+.visibility-selector label:has(input[value="completed"]) .icon-wrap { color: #4fc3f7; }
 .visibility-selector label:has(input:checked) {
   border-color: var(--accent);
   background: var(--accent);
@@ -1906,6 +1910,10 @@ input[type="checkbox"] {
 .series-vis-home svg { stroke: #ba68c8; }
 .series-vis-followers { color: var(--danger); }
 .series-vis-followers svg { stroke: #81c784; }
+.series-status-ongoing svg { stroke: #81c784; }
+.series-status-hiatus svg { stroke: #ffb74d; }
+.series-status-discontinued svg { stroke: var(--danger); }
+.series-status-completed svg { stroke: #4fc3f7; }
 .novel-description {
   color: var(--text-secondary);
   margin: 10px 0 40px;

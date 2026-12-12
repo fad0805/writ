@@ -252,7 +252,7 @@ export default function NovelDetailPage() {
         </div>
         {novel.description && <p className="novel-description">{novel.description}</p>}
         <div className="novel-status">
-          <span><Icon name={STATUS_ICONS[novel.status] || "edit"} /> {STATUS_LABELS[novel.status] || "연재중"}</span>
+          <span className={`series-status-${novel.status}`}><Icon name={STATUS_ICONS[novel.status] || "edit"} /> {STATUS_LABELS[novel.status] || "연재중"}</span>
           <span><Icon name="book" /> 총 {novel.episode_count}화</span>
           <span className={`series-vis series-vis-${novel.visibility === "public" ? "public" : novel.visibility === "unlisted" ? "home" : "followers"}`}><Icon name={novel.visibility === "public" ? "globe" : novel.visibility === "unlisted" ? "home" : "lock"} /> {novel.visibility === "public" ? "전체공개" : novel.visibility === "unlisted" ? "공개" : "비공개"}</span>
           {isMine && (
