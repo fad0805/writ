@@ -15,6 +15,7 @@ import {
   DEFAULT_COLUMNS,
   STORAGE_KEY,
   columnLabel,
+  columnDetailLabel,
   createColumnId,
   isTimelineKind,
   loadColumns,
@@ -1074,7 +1075,7 @@ export default function DeckPage() {
                               aria-label={`${columnLabel(column)} 칼럼 닫기`}
                             >
                               <Icon name={def.icon} size={14} />
-                              {columnLabel(column)}
+                              {columnDetailLabel(column)}
                               <Icon name="x" size={12} />
                             </button>
                           ))}

@@ -77,6 +77,13 @@ export function columnLabel(config: DeckColumnConfig): string {
   return COLUMN_DEFS.find((def) => def.kind === config.kind)?.label ?? config.kind;
 }
 
+export function columnDetailLabel(config: DeckColumnConfig): string {
+  if (config.kind === "search") return config.query || "검색";
+  if (config.kind === "tag") return config.tag ? `#${config.tag}` : "태그";
+  if (config.kind === "list") return config.listTitle || "리스트";
+  return columnLabel(config);
+}
+
 function normalizeTag(value: unknown): string {
   if (typeof value !== "string") return "";
   return value.trim().replace(/^#+/, "").toLowerCase();
