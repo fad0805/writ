@@ -6,6 +6,7 @@ import Icon from "@/components/Icon";
 import InfiniteScroll from "@/components/InfiniteScroll";
 import ShareButton from "@/components/ShareButton";
 import SharePostModal from "@/components/SharePostModal";
+import RemoteBadge from "@/components/RemoteBadge";
 import Link from "next/link";
 import { hashColor } from "@/lib/avatar";
 import { useAuth } from "@/lib/auth";
@@ -149,6 +150,7 @@ export default function NovelByNumberPage() {
       <button className="action-btn" title="더보기"><Icon name="menu" /></button>
       {showMoreMenu && (
         <div className="series-more-menu" onClick={(e) => e.stopPropagation()}>
+          {novel.is_remote && <RemoteBadge url={novel.remote_url || novel.ap_id} onClick={() => setShowMoreMenu(false)} />}
           {novel.visibility !== "private" && <button onClick={() => { navigator.clipboard.writeText(window.location.origin + `/series/by-number/${params.username}/${params.number}`); setShowMoreMenu(false); }}><Icon name="link" /> 링크 복사</button>}
           {user && !isMine && (
             <button onClick={async () => {

@@ -170,6 +170,7 @@ export default function NovelDetailPage() {
       <button className="action-btn" title="더보기"><Icon name="menu" /></button>
       {showMoreMenu && (
         <div className="series-more-menu" onClick={(e) => e.stopPropagation()}>
+          {novel.is_remote && <RemoteBadge url={novel.remote_url || novel.ap_id} onClick={() => setShowMoreMenu(false)} />}
           {novel.visibility !== "private" && <button onClick={() => { navigator.clipboard.writeText(window.location.origin + `/series/${novel.id}`); setShowMoreMenu(false); }}><Icon name="link" /> 링크 복사</button>}
           {user && !isMine && (
             <button onClick={async () => {
@@ -253,7 +254,6 @@ export default function NovelDetailPage() {
         <div className="novel-status">
           <span><Icon name={STATUS_ICONS[novel.status] || "edit"} /> {STATUS_LABELS[novel.status] || "연재중"}</span>
           <span><Icon name="book" /> 총 {novel.episode_count}화</span>
-          {novel.is_remote && <RemoteBadge url={novel.remote_url || novel.ap_id} />}
           <span><Icon name={novel.visibility === "public" ? "globe" : novel.visibility === "unlisted" ? "eye" : "lock"} /> {novel.visibility === "public" ? "전체공개" : novel.visibility === "unlisted" ? "공개" : "비공개"}</span>
           {isMine && (
             <span className="novel-status-stats">
