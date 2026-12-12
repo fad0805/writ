@@ -3561,7 +3561,7 @@ input[type="checkbox"] {
   color: var(--accent);
 }
 .novel-card-author-wrap {
-  margin-bottom: 12px;
+  margin-bottom: 4px;
 }
 .novel-card-desc {
   margin-bottom: 6px;
