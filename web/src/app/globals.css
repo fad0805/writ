@@ -1900,7 +1900,7 @@ input[type="checkbox"] {
   color: var(--text-muted);
   font-size: 0.8em;
   line-height: 1.3;
-  margin: 14px 0 16px;
+  margin: auto 0 0;
 }
 .novel-status .icon-wrap svg {
   width: 1em;
@@ -1924,7 +1924,7 @@ input[type="checkbox"] {
 .series-status-completed svg { stroke: #4fc3f7; }
 .novel-description {
   color: var(--text-secondary);
-  margin: 10px 0 16px;
+  margin: 16px 0 16px;
 }
 .author-actions {
   display: flex;
@@ -3571,11 +3571,17 @@ input[type="checkbox"] {
 }
 .series-header-info {
   flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 160px;
 }
 .series-header-top {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+}
+.series-header-top h2 {
+  margin-bottom: 6px;
 }
 .series-header-btns {
   display: flex;
@@ -4334,6 +4340,7 @@ input[type="checkbox"] {
   .layout { grid-template-columns: 1fr; }
   .sidebar { display: none; }
   .cover-wrap-120 { width: 25vw; height: calc(25vw * 4 / 3); }
+  .series-header-info { min-height: calc(25vw * 4 / 3); }
   .main-content { padding: 0; padding-top: calc(15px + env(safe-area-inset-top, 0px)); padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; }
   .post-card { border-radius: 0; max-width: 100%; }
   .post-form { border-radius: 0; margin-left: 12px; margin-right: 12px; }
