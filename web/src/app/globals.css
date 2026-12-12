@@ -3651,9 +3651,6 @@ input[type="checkbox"] {
   .series-header-btns {
     display: none !important;
   }
-  .series-follow-inline {
-    display: none !important;
-  }
 }
 
 /* ── Episode actions row ── */

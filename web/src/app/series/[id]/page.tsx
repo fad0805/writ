@@ -199,28 +199,26 @@ export default function NovelDetailPage() {
     </div>
   );
 
-  const newEpisodeButton = isMine
-    ? <button className="btn btn-primary btn-small" onClick={() => router.push(`/series/${novel.id}/episodes/new`)}>새 에피소드</button>
-    : null;
+  const followOrNewButton = user && !isMine ? (
+    <button onClick={toggleFollow} className={`btn btn-small ${isFollowing ? "btn-outline" : "btn-primary"}`}>
+      {isFollowing ? "팔로잉" : "팔로우"}
+    </button>
+  ) : isMine ? (
+    <button className="btn btn-primary btn-small" onClick={() => router.push(`/series/${novel.id}/episodes/new`)}>새 에피소드</button>
+  ) : null;
 
   const actionButtons = (
     <>
-      {newEpisodeButton}
       {shareMenu}
       {moreMenu}
+      {followOrNewButton}
     </>
   );
 
   return (
     <>
       <div className="series-mobile-actions">
-        {shareMenu}
-        {moreMenu}
-        {user && !isMine ? (
-          <button onClick={toggleFollow} className={`btn btn-small ${isFollowing ? "btn-outline" : "btn-primary"}`}>
-            {isFollowing ? "팔로잉" : "팔로우"}
-          </button>
-        ) : newEpisodeButton}
+        {actionButtons}
       </div>
       <div className="novel-header">
         <div className="series-header-row">
@@ -240,11 +238,6 @@ export default function NovelDetailPage() {
                 <h2>{novel.title}</h2>
                 <p className="novel-author" style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   by <Link href={`/@${author?.username}`}>{author?.display_name || author?.username}</Link>
-                  {user && !isMine && (
-                    <button onClick={toggleFollow} className={`btn btn-small series-follow-inline ${isFollowing ? "btn-outline" : "btn-primary"}`} style={{ marginLeft: 4 }}>
-                      {isFollowing ? "팔로잉" : "팔로우"}
-                    </button>
-                  )}
                 </p>
               </div>
             </div>

@@ -181,9 +181,9 @@ export default function NovelByNumberPage() {
 
   const actionButtons = (
     <>
-      {followOrNewButton}
       {shareMenu}
       {moreMenu}
+      {followOrNewButton}
     </>
   );
 
