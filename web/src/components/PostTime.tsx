@@ -20,7 +20,7 @@ export function formatPostTime(createdAt: string | null, now: number): string {
   return new Date(t).toLocaleString("ko-KR", {
     year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", hour12: false,
-  }).replace(/\. /g, "-").replace(/\.$/, "");
+  }).replace(/\.\s*/g, "-").replace(/-(\d{2}:\d{2})$/, " $1");
 }
 
 function refreshInterval(createdAt: string | null): number {
