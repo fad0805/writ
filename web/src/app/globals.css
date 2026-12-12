@@ -1898,6 +1898,12 @@ input[type="checkbox"] {
   gap: 15px;
   margin-left: auto;
 }
+.series-vis-public { color: var(--text-dim); }
+.series-vis-public svg { stroke: #4fc3f7; }
+.series-vis-home { color: var(--accent); }
+.series-vis-home svg { stroke: #ba68c8; }
+.series-vis-followers { color: var(--danger); }
+.series-vis-followers svg { stroke: #81c784; }
 .novel-description {
   color: var(--text-secondary);
   margin: 10px 0 40px;

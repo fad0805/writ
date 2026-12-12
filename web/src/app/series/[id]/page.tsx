@@ -254,7 +254,7 @@ export default function NovelDetailPage() {
         <div className="novel-status">
           <span><Icon name={STATUS_ICONS[novel.status] || "edit"} /> {STATUS_LABELS[novel.status] || "연재중"}</span>
           <span><Icon name="book" /> 총 {novel.episode_count}화</span>
-          <span><Icon name={novel.visibility === "public" ? "globe" : novel.visibility === "unlisted" ? "eye" : "lock"} /> {novel.visibility === "public" ? "전체공개" : novel.visibility === "unlisted" ? "공개" : "비공개"}</span>
+          <span className={`series-vis series-vis-${novel.visibility === "public" ? "public" : novel.visibility === "unlisted" ? "home" : "followers"}`}><Icon name={novel.visibility === "public" ? "globe" : novel.visibility === "unlisted" ? "home" : "lock"} /> {novel.visibility === "public" ? "전체공개" : novel.visibility === "unlisted" ? "공개" : "비공개"}</span>
           {isMine && (
             <span className="novel-status-stats">
               {typeof novel.total_views === 'number' && <span><Icon name="eye" /> 총 {novel.total_views}회 조회</span>}
