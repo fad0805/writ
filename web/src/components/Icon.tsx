@@ -4,6 +4,7 @@ import { GiShield } from "react-icons/gi";
 import { LuBuilding2, LuColumns3, LuGripVertical } from "react-icons/lu";
 import { RiBookShelfFill, RiBookShelfLine } from "react-icons/ri";
 import { AiFillHome, AiOutlineHome } from "react-icons/ai";
+import { SiBookstack, SiWikibooks } from "react-icons/si";
 import {
   FiArchive,
   FiAtSign,
@@ -83,6 +84,8 @@ const ICONS: Record<string, IconType> = {
   books_solid: FaBookOpen,
   shelf: RiBookShelfFill,
   shelf_outline: RiBookShelfLine,
+  bookstack: SiBookstack,
+  wikibooks: SiWikibooks,
   settings: FiSettings,
   settings_solid: FaGear,
   user: FiUser,

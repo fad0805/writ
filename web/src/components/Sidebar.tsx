@@ -175,7 +175,7 @@ export default function Sidebar({ deckCollapsed = false, onToggleDeckCollapse }:
           </NavItem>
           <li className="nav-divider" />
           <NavItem href="/series" active={isActive("/series")}>
-            <Icon name={isActive("/series") ? "shelf" : "shelf_outline"} /> 모든 시리즈
+            <Icon name="wikibooks" /> 모든 시리즈
           </NavItem>
           <li className="nav-divider" />
           <NavItem href="/rules" active={isActive("/rules")}>
@@ -208,7 +208,7 @@ export default function Sidebar({ deckCollapsed = false, onToggleDeckCollapse }:
           </NavItem>
           <li className="nav-divider" />
           <NavItem href="/series" active={isActive("/series")}>
-            <Icon name={isActive("/series") ? "shelf" : "shelf_outline"} /> 모든 시리즈
+            <Icon name="wikibooks" /> 모든 시리즈
           </NavItem>
           <li className="nav-divider" />
           <NavItem href="/rules" active={isActive("/rules")}>
@@ -341,10 +341,10 @@ export default function Sidebar({ deckCollapsed = false, onToggleDeckCollapse }:
           <Icon name="book_solid" /> 내 시리즈
         </NavItem>
         <NavItem href="/series/followed" active={isActive("/series/followed")}>
-          <Icon name="bookmark_solid" /> 구독 시리즈
+          <Icon name="bookstack" /> 구독 시리즈
         </NavItem>
         <NavItem href="/series" active={isActive("/series")}>
-          <Icon name={isActive("/series") ? "shelf" : "shelf_outline"} /> 모든 시리즈
+          <Icon name="wikibooks" /> 모든 시리즈
         </NavItem>
         <li className="nav-divider" />
         <NavItem href="/lists" active={isActive("/lists")}>
