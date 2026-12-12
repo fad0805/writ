@@ -6717,7 +6717,7 @@ a.remote-server-chip:hover {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  width: 250px;
+  width: 400px;
   padding: 12px;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
@@ -6735,6 +6735,20 @@ a.remote-server-chip:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.deck-controls-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.deck-controls-group.is-expanded {
+  flex-basis: 100%;
+  width: 100%;
+}
+.deck-controls-group .deck-controls-add {
+  width: 100%;
 }
 
 .deck-controls-add {
@@ -6757,6 +6771,7 @@ a.remote-server-chip:hover {
   padding-top: 0;
   padding-bottom: 0;
   font-size: 0.85em;
+  white-space: nowrap;
 }
 
 .deck-controls-column-btn {
@@ -7273,7 +7288,7 @@ input.deck-column-input {
   }
 
   .deck-controls-popover {
-    width: min(250px, calc(100vw - 24px));
+    width: min(400px, calc(100vw - 24px));
   }
 
   .deck-column {

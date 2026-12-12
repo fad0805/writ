@@ -837,7 +837,7 @@ export default function DeckPage() {
 
   const toggleColumn = (kind: ColumnKind) => {
     if (kind === "search" || kind === "tag" || kind === "list") {
-      setAddKind(kind);
+      setAddKind((prev) => (prev === kind ? null : kind));
       setAddValue("");
       return;
     }
@@ -1060,6 +1060,7 @@ export default function DeckPage() {
                   const count = columns.filter((c) => c.kind === def.kind).length;
                   const addable = def.kind === "search" || def.kind === "tag" || def.kind === "list";
                   const active = !addable && count > 0;
+                  const adding = addKind === def.kind;
                   return (
                     <Fragment key={def.kind}>
                       {addable &&
@@ -1079,101 +1080,93 @@ export default function DeckPage() {
                               <Icon name="x" size={12} />
                             </button>
                           ))}
-                      <button
-                        type="button"
-                        className={`btn btn-small ${active ? "btn-primary" : "btn-outline"}`}
-                        onClick={() => toggleColumn(def.kind)}
-                        title={
-                          addable
-                            ? `${def.label} 칼럼 추가`
-                            : active
-                              ? `${def.label} 칼럼 닫기`
-                              : `${def.label} 칼럼 열기`
-                        }
-                      >
-                        <Icon name={def.icon} size={14} />
-                        {def.label}
-                      </button>
+                      <div className={`deck-controls-group${adding ? " is-expanded" : ""}`}>
+                        <button
+                          type="button"
+                          className={`btn btn-small ${active ? "btn-primary" : "btn-outline"}`}
+                          onClick={() => toggleColumn(def.kind)}
+                          title={
+                            addable
+                              ? `${def.label} 칼럼 추가`
+                              : active
+                                ? `${def.label} 칼럼 닫기`
+                                : `${def.label} 칼럼 열기`
+                          }
+                        >
+                          <Icon name={def.icon} size={14} />
+                          {def.label}
+                        </button>
+                        {adding && (def.kind === "list" ? (
+                          <div className="deck-controls-add">
+                            {availableListChoices.length > 0 ? (
+                              <>
+                                <select
+                                  className="cw-input deck-controls-add-input"
+                                  value={addValue || String(availableListChoices[0].id)}
+                                  onChange={(event) => setAddValue(event.target.value)}
+                                  aria-label="리스트 선택"
+                                >
+                                  {availableListChoices.map((list) => (
+                                    <option key={list.id} value={list.id}>
+                                      {list.title}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  className="btn btn-small btn-primary"
+                                  onClick={() => {
+                                    const selectedId = Number(addValue || availableListChoices[0].id);
+                                    const selected = availableListChoices.find((list) => list.id === selectedId);
+                                    if (selected) addListColumn(selected);
+                                  }}
+                                >
+                                  추가
+                                </button>
+                              </>
+                            ) : (
+                              <span className="deck-controls-empty">
+                                {deckLists.length === 0 ? "리스트가 없습니다. " : "추가할 리스트가 없습니다. "}
+                                <Link href="/lists">리스트 관리</Link>
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn-small btn-outline"
+                              onClick={() => {
+                                setAddKind(null);
+                                setAddValue("");
+                              }}
+                            >
+                              취소
+                            </button>
+                          </div>
+                        ) : (
+                          <form
+                            className="deck-controls-add"
+                            onSubmit={(event) => {
+                              event.preventDefault();
+                              addColumn(def.kind, addValue);
+                            }}
+                          >
+                            <input
+                              autoFocus
+                              className="cw-input deck-controls-add-input"
+                              value={addValue}
+                              onChange={(event) => setAddValue(event.target.value)}
+                              placeholder={def.kind === "search" ? "검색어" : "태그"}
+                              aria-label={def.kind === "search" ? "검색어" : "태그"}
+                            />
+                            <button type="submit" className="btn btn-small btn-primary">
+                              추가
+                            </button>
+                          </form>
+                        ))}
+                      </div>
                     </Fragment>
                   );
                 })}
               </div>
-              {addKind === "list" ? (
-                <div className="deck-controls-add">
-                  {availableListChoices.length > 0 ? (
-                    <>
-                      <select
-                        className="cw-input deck-controls-add-input"
-                        value={addValue || String(availableListChoices[0].id)}
-                        onChange={(event) => setAddValue(event.target.value)}
-                        aria-label="리스트 선택"
-                      >
-                        {availableListChoices.map((list) => (
-                          <option key={list.id} value={list.id}>
-                            {list.title}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        className="btn btn-small btn-primary"
-                        onClick={() => {
-                          const selectedId = Number(addValue || availableListChoices[0].id);
-                          const selected = availableListChoices.find((list) => list.id === selectedId);
-                          if (selected) addListColumn(selected);
-                        }}
-                      >
-                        추가
-                      </button>
-                    </>
-                  ) : (
-                    <span className="deck-controls-empty">
-                      {deckLists.length === 0 ? "리스트가 없습니다. " : "추가할 리스트가 없습니다. "}
-                      <Link href="/lists">리스트 관리</Link>
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-small btn-outline"
-                    onClick={() => {
-                      setAddKind(null);
-                      setAddValue("");
-                    }}
-                  >
-                    취소
-                  </button>
-                </div>
-              ) : addKind && (
-                <form
-                  className="deck-controls-add"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    addColumn(addKind, addValue);
-                  }}
-                >
-                  <input
-                    autoFocus
-                    className="cw-input deck-controls-add-input"
-                    value={addValue}
-                    onChange={(event) => setAddValue(event.target.value)}
-                    placeholder={addKind === "search" ? "검색어" : "태그"}
-                    aria-label={addKind === "search" ? "검색어" : "태그"}
-                  />
-                  <button type="submit" className="btn btn-small btn-primary">
-                    추가
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-small btn-outline"
-                    onClick={() => {
-                      setAddKind(null);
-                      setAddValue("");
-                    }}
-                  >
-                    취소
-                  </button>
-                </form>
-              )}
               <button
                 type="button"
                 className="btn btn-small btn-outline"
