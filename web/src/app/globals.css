@@ -1321,6 +1321,7 @@ img.custom-emoji:hover {
   border-radius: 6px;
   cursor: pointer;
   color: var(--text-muted);
+  line-height: 1;
   transition: all 0.2s;
 }
 .visibility-selector label .icon-wrap { color: var(--text-muted); }
