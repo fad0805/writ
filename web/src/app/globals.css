@@ -2809,7 +2809,7 @@ input[type="checkbox"] {
 .novel-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 16px;
+  gap: 7px 10px;
   margin-bottom: 20px;
 }
 .novel-scroll-wrap {
