@@ -102,6 +102,13 @@ export default function NovelsPage() {
       <div className="page-header">
         <h2><Icon name="shelf" /> 모든 시리즈</h2>
       </div>
+      {user && (
+        <div className="series-filter-tabs">
+          <Link href="/series/my" className="series-filter-tab">내 시리즈</Link>
+          <Link href="/series/followed" className="series-filter-tab">구독 시리즈</Link>
+          <Link href="/series" className="series-filter-tab active">모든 시리즈</Link>
+        </div>
+      )}
       <div className="series-scope-tabs" role="tablist" aria-label="시리즈 범위">
         <button
           type="button"
@@ -122,13 +129,6 @@ export default function NovelsPage() {
           연합
         </button>
       </div>
-      {user && (
-        <div className="series-filter-tabs">
-          <Link href="/series/my" className="series-filter-tab">내 시리즈</Link>
-          <Link href="/series/followed" className="series-filter-tab">구독 시리즈</Link>
-          <Link href="/series" className="series-filter-tab active">모든 시리즈</Link>
-        </div>
-      )}
       <div className="novel-grid">
         {loading ? (
           <p className="empty-state">로딩 중...</p>
