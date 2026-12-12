@@ -1326,7 +1326,9 @@ img.custom-emoji:hover {
 .visibility-selector label .icon-wrap { color: var(--text-muted); }
 .visibility-selector label:has(input[value="public"]) .icon-wrap { color: #4fc3f7; }
 .visibility-selector label:has(input[value="home"]) .icon-wrap { color: #ba68c8; }
+.visibility-selector label:has(input[value="unlisted"]) .icon-wrap { color: #ba68c8; }
 .visibility-selector label:has(input[value="followers"]) .icon-wrap { color: #81c784; }
+.visibility-selector label:has(input[value="private"]) .icon-wrap { color: #81c784; }
 .visibility-selector label:has(input[value="mention"]) .icon-wrap { color: #ffb74d; }
 .visibility-selector label:has(input:checked) {
   border-color: var(--accent);

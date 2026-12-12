@@ -4,7 +4,7 @@ import Icon from "./Icon";
 
 export const SERIES_VIS_OPTIONS = [
   { value: "public", label: "전체공개", icon: "globe" },
-  { value: "unlisted", label: "공개", icon: "eye" },
+  { value: "unlisted", label: "공개", icon: "home" },
   { value: "private", label: "비공개", icon: "lock" },
 ];
 
