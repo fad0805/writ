@@ -94,13 +94,15 @@ export default function FollowedNovelsPage() {
             {n.is_remote && <RemoteServerChip url={n.remote_url || n.ap_id} />}
           </p>
           <p className="novel-desc novel-card-desc">{(n.description || "").slice(0, 120)}{n.description && n.description.length > 120 ? "..." : ""}</p>
-          <div className="novel-meta">
-            <span><Icon name="book" /> {n.episode_count}화</span>
-            <span><Icon name={({ ongoing: "edit", hiatus: "moon", discontinued: "x", completed: "check" } as Record<string,string>)[n.status] || "edit"} /> {({ ongoing: "연재중", hiatus: "휴재", discontinued: "연재중단", completed: "완결" } as Record<string,string>)[n.status] || "연재중"}</span>
-            <span><Icon name="users" /> {(n as NovelWithFollowers).followers_count || 0}</span>
-          </div>
-          <div className="novel-actions my-series-actions">
-            <button className="btn btn-small btn-danger op-70" onClick={(e) => handleUnfollow(e, n.id)}>구독 해제</button>
+          <div className="my-series-meta-row">
+            <div className="novel-meta">
+              <span><Icon name="book" /> {n.episode_count}화</span>
+              <span><Icon name={({ ongoing: "edit", hiatus: "moon", discontinued: "x", completed: "check" } as Record<string,string>)[n.status] || "edit"} /> {({ ongoing: "연재중", hiatus: "휴재", discontinued: "연재중단", completed: "완결" } as Record<string,string>)[n.status] || "연재중"}</span>
+              <span><Icon name="users" /> {(n as NovelWithFollowers).followers_count || 0}</span>
+            </div>
+            <div className="novel-actions my-series-actions">
+              <button className="btn btn-small btn-danger op-70" onClick={(e) => handleUnfollow(e, n.id)}>구독 해제</button>
+            </div>
           </div>
         </div>
       </div>

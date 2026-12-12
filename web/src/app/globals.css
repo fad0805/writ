@@ -4130,6 +4130,19 @@ a.remote-server-chip:hover {
 .my-series-meta {
   margin-bottom: 8px;
 }
+.my-series-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+.my-series-meta-row .my-series-meta {
+  margin-bottom: 0;
+}
+.my-series-meta-row .my-series-actions {
+  margin-top: 0;
+}
 .my-series-actions {
   margin-top: auto;
 }
