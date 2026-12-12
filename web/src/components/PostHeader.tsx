@@ -69,7 +69,7 @@ export function PostEditHistoryModal({ postId, onClose }: { postId: number; onCl
   );
 }
 
-export default React.memo(function PostHeader({ post, emojiList, postEmojis, postHref, timeHref, timeHrefExternal = false, onShowEdits }: {
+export default React.memo(function PostHeader({ post, emojiList, postEmojis, postHref, timeHref, timeHrefExternal = false, onShowEdits, detail = false }: {
   post: PostData;
   emojiList: CustomEmoji[];
   postEmojis: CustomEmoji[];
@@ -77,6 +77,7 @@ export default React.memo(function PostHeader({ post, emojiList, postEmojis, pos
   timeHref?: string;
   timeHrefExternal?: boolean;
   onShowEdits?: () => void;
+  detail?: boolean;
 }) {
   const finalTimeHref = timeHref || postHref;
   const editedLabel = formatEditTime(post.edited_at);
@@ -94,7 +95,7 @@ export default React.memo(function PostHeader({ post, emojiList, postEmojis, pos
         </Link>
       </div>
       <span className="post-time">
-        <PostTime createdAt={post.created_at} href={finalTimeHref} external={timeHrefExternal} />
+        {!detail && <PostTime createdAt={post.created_at} href={finalTimeHref} external={timeHrefExternal} detail={detail} />}
         {post.edited_at && (
           onShowEdits ? (
             <button

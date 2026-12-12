@@ -34,6 +34,7 @@ function ThreadNode({
         hideContext
         onDelete={onDelete}
         selected={compact && post.id === selectedPostId}
+        detail
       />
     </div>
   );
@@ -347,6 +348,7 @@ export default function PostDetailView({
               hideContext
               selected={compact && a.id === selectedPostId}
               onDelete={() => setAncestors((prev) => prev.filter((x) => x.id !== a.id))}
+              detail
             />
           </div>
         ))}
@@ -357,6 +359,7 @@ export default function PostDetailView({
           remoteOriginalNewTab={compact}
           hideContext
           selected={compact && post.id === selectedPostId}
+          detail
           onUpdate={load}
           onReply={(newPost) => {
             if (newPost) {

@@ -13,6 +13,7 @@ import { buildPostContentHtml } from "@/lib/postContent";
 import Avatar from "./Avatar";
 import Icon from "./Icon";
 import PostHeader, { PostEditHistoryModal } from "./PostHeader";
+import PostTime from "./PostTime";
 import ReplyContextBox from "./ReplyContextBox";
 import MediaGallery from "./MediaGallery";
 import LinkPreviewCard from "./LinkPreviewCard";
@@ -31,7 +32,7 @@ const RewriteModal = dynamic(() => import("./RewriteModal"), { ssr: false });
 
 const EMPTY_REACTION_EMOJIS: Record<string, string> = {};
 
-const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onReply, current, hideContext, selected, readonly, mentionBy, remoteOriginalNewTab }: { post: PostData; onUpdate?: (post: PostData, updated?: PostData) => void; onDelete?: (post: PostData) => void; onReply?: (newPost?: PostData) => void; current?: boolean; hideContext?: boolean; selected?: boolean; readonly?: boolean; mentionBy?: User | null; remoteOriginalNewTab?: boolean }) {
+const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onReply, current, hideContext, selected, readonly, mentionBy, remoteOriginalNewTab, detail }: { post: PostData; onUpdate?: (post: PostData, updated?: PostData) => void; onDelete?: (post: PostData) => void; onReply?: (newPost?: PostData) => void; current?: boolean; hideContext?: boolean; selected?: boolean; readonly?: boolean; mentionBy?: User | null; remoteOriginalNewTab?: boolean; detail?: boolean }) {
   const router = useRouter();
   const { user: currentUser } = useAuth();
   const rewrite = useRewrite();
@@ -475,7 +476,7 @@ const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onRepl
             <Icon name="mention" size={12} /> <Link href={`/@${mentionBy.username}`}><span dangerouslySetInnerHTML={{ __html: sanitizeName(renderCustomEmojisWithOverrides(mentionBy.display_name || mentionBy.username, emojiList, postEmojis, 14)) }} /></Link>님이 멘션
           </div>
         )}
-        <PostHeader post={post} emojiList={emojiList} postEmojis={postEmojis} postHref={postHref} timeHref={timeHref} timeHrefExternal={timeHrefExternal} onShowEdits={() => setShowEdits(true)} />
+        <PostHeader post={post} emojiList={emojiList} postEmojis={postEmojis} postHref={postHref} timeHref={timeHref} timeHrefExternal={timeHrefExternal} onShowEdits={() => setShowEdits(true)} detail={detail} />
         {!hideContext && post.reply_context && (
           <ReplyContextBox post={post} emojiList={emojiList} postEmojis={postEmojis} />
         )}
@@ -513,6 +514,11 @@ const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onRepl
         {!post.summary && post.link_preview && !post.quote_of_id && !post.quote_of_ap_id && !quotedPost && !seriesMatch && !episodeMatch && <LinkPreviewCard lp={post.link_preview} />}
         {reactions && Object.keys(reactions).length > 0 && currentUser?.enable_reactions !== false && (
           <ReactionsRow reactions={reactions} myReaction={myReaction} onToggle={handleToggleReaction} targetId={targetId} emojiMap={reactionEmojiMap} localEmojiMap={localReactionEmojiMap} reactionEmojiMap={perPostReactionEmojis} />
+        )}
+        {detail && (
+          <div className="post-detail-time">
+            <PostTime createdAt={post.created_at} href={timeHref} external={timeHrefExternal} detail />
+          </div>
         )}
         {!readonly && (
           <PostActions
