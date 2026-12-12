@@ -953,18 +953,23 @@ input:focus {
 }
 .post-time {
   color: var(--text-dim);
-  font-size: 0.8em;
+  font-size: 0.75em;
   margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 1px;
   white-space: nowrap;
   min-width: 80px;
   flex-shrink: 0;
   justify-content: flex-end;
 }
+.post-time .vis-badge svg {
+  width: 14px;
+  height: 14px;
+}
 .post-time .vis-badge {
   margin-right: 0;
+  padding-left: 4px;
 }
 
 .post-edited-badge {
@@ -2955,7 +2960,7 @@ a.remote-server-chip:hover {
 
 /* ── Visibility badge ── */
 
-.vis-badge { display: inline-block; font-size: 0.75em; padding: 1px 6px; border-radius: 4px; margin-right: 4px; vertical-align: middle; }
+.vis-badge { display: inline-block; font-size: 0.75em; padding: 1px 0; border-radius: 4px; margin-right: 4px; vertical-align: middle; }
 .vis-public { color: var(--text-dim); }
 .vis-home { color: var(--accent); }
 .vis-followers { color: var(--danger); }
