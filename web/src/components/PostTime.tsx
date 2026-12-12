@@ -13,15 +13,15 @@ export function formatPostTime(createdAt: string | null, now: number, detail = f
   if (!Number.isFinite(t)) return "";
   const date = new Date(t);
   const time = date.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
-  const absolute = (withYear: boolean) =>
-    `${withYear ? `${date.getFullYear()}년 ` : ""}${date.getMonth() + 1}월 ${date.getDate()}일 ${time}`;
-  if (detail) return absolute(true);
+  const absolute = (withYear: boolean, withTime: boolean) =>
+    `${withYear ? `${date.getFullYear()}년 ` : ""}${date.getMonth() + 1}월 ${date.getDate()}일${withTime ? ` ${time}` : ""}`;
+  if (detail) return absolute(true, true);
   const diff = Math.max(0, now - t);
   if (diff < MINUTE) return `${Math.floor(diff / 1000)}초 전`;
   if (diff < HOUR) return `${Math.floor(diff / MINUTE)}분 전`;
   if (diff < DAY) return `${Math.floor(diff / HOUR)}시간 전`;
   if (diff < 7 * DAY) return `${Math.floor(diff / DAY)}일 전`;
-  return absolute(date.getFullYear() !== new Date(now).getFullYear());
+  return absolute(date.getFullYear() !== new Date(now).getFullYear(), false);
 }
 
 function refreshInterval(createdAt: string | null): number {
