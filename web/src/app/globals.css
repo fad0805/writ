@@ -1924,7 +1924,7 @@ input[type="checkbox"] {
 .series-status-completed svg { stroke: #4fc3f7; }
 .novel-description {
   color: var(--text-secondary);
-  margin: 16px 0 16px;
+  margin: 10px 0 28px;
 }
 .author-actions {
   display: flex;
