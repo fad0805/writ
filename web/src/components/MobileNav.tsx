@@ -163,14 +163,11 @@ export default function MobileNav() {
                 <Icon name="star_filled" style={{ color: unreadAnnouncement ? "#f1c40f" : undefined }} /> <span>공지사항</span>
               </Link>
             )}
-            <Link href="/my" className="mobile-more-item">
-              <Icon name="archive" /> <span>내 보관함</span>
-            </Link>
             <Link href="/lists" className="mobile-more-item">
               <Icon name="list" /> <span>리스트</span>
             </Link>
-            <Link href="/tags/followed" className="mobile-more-item">
-              <Icon name="tag" /> <span>팔로우 태그</span>
+            <Link href="/my" className="mobile-more-item">
+              <Icon name="archive" /> <span>내 보관함</span>
             </Link>
             <Link href="/users/settings" className="mobile-more-item">
               <Icon name="settings" /> <span>설정 관리</span>
