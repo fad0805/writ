@@ -35,6 +35,12 @@ function fetchServerName(domain: string): Promise<string> {
   return request;
 }
 
+export function getRemoteServerName(domain?: string | null): Promise<string> {
+  const normalized = (domain || "").trim().toLowerCase();
+  if (!normalized) return Promise.resolve("");
+  return fetchServerName(normalized);
+}
+
 export default function RemoteServerChip({
   url,
   href,

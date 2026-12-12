@@ -5,6 +5,7 @@ import { useAuth } from "@/lib/auth";
 import { isStaff } from "@/lib/permissions";
 import Icon from "@/components/Icon";
 import AdminNav from "@/components/AdminNav";
+import { getRemoteServerName } from "@/components/RemoteServerChip";
 import Link from "next/link";
 
 export default function AdminFederationPage() {
@@ -14,6 +15,7 @@ export default function AdminFederationPage() {
   const [blocks, setBlocks] = useState<{ id: number; domain: string; reason: string; created_by: string; created_at: string }[]>([]);
   const [allows, setAllows] = useState<{ id: number; domain: string; created_by: string; created_at: string }[]>([]);
   const [remoteServers, setRemoteServers] = useState<string[]>([]);
+  const [serverNames, setServerNames] = useState<Record<string, string>>({});
   const [addDomain, setAddDomain] = useState("");
   const [addReason, setAddReason] = useState("");
   const [loading, setLoading] = useState(true);
@@ -61,6 +63,17 @@ export default function AdminFederationPage() {
     return () => { cancelled = true; };
   }, [authLoading]);
 
+  useEffect(() => {
+    let cancelled = false;
+    remoteServers.forEach((domain) => {
+      getRemoteServerName(domain).then((name) => {
+        if (cancelled || !name) return;
+        setServerNames((prev) => (prev[domain] ? prev : { ...prev, [domain]: name }));
+      });
+    });
+    return () => { cancelled = true; };
+  }, [remoteServers]);
+
 
 
   const handleModeChange = async (mode: string) => {
@@ -97,7 +110,7 @@ export default function AdminFederationPage() {
   };
 
   const q = searchQuery.trim().toLowerCase();
-  const filteredServers = q ? remoteServers.filter(s => s.toLowerCase().includes(q)) : remoteServers;
+  const filteredServers = q ? remoteServers.filter(s => s.toLowerCase().includes(q) || (serverNames[s] || "").toLowerCase().includes(q)) : remoteServers;
   const filteredBlocks = q ? blocks.filter(b => b.domain.toLowerCase().includes(q)) : blocks;
   const filteredAllows = q ? allows.filter(a => a.domain.toLowerCase().includes(q)) : allows;
 
@@ -114,7 +127,7 @@ export default function AdminFederationPage() {
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="서버 도메인 검색..."
+          placeholder="서버 이름/도메인 검색..."
           className="cw-input"
           style={{ width: "100%" }}
         />
@@ -233,7 +246,14 @@ export default function AdminFederationPage() {
                     style={{ width: 20, height: 20, borderRadius: 4, objectFit: "cover" }}
                     onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
                   />
-                  {srv}
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {serverNames[srv] ? (
+                      <>
+                        <strong>{serverNames[srv]}</strong>
+                        <span style={{ marginLeft: 12, fontSize: "0.85em", color: "var(--text-muted)" }}>{srv}</span>
+                      </>
+                    ) : srv}
+                  </span>
                 </Link>
               ))}
             </div>

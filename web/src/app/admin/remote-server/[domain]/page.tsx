@@ -5,6 +5,7 @@ import { useAuth } from "@/lib/auth";
 import { isStaff, can, PERMS } from "@/lib/permissions";
 import Icon from "@/components/Icon";
 import AdminNav from "@/components/AdminNav";
+import { getRemoteServerName } from "@/components/RemoteServerChip";
 import Link from "next/link";
 
 interface RemoteUser {
@@ -50,6 +51,7 @@ export default function RemoteServerDetailPage() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const [server, setServer] = useState<ServerDetail | null>(null);
+  const [serverName, setServerName] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
@@ -146,6 +148,15 @@ export default function RemoteServerDetailPage() {
     }
   }, [domain, authLoading]);
 
+  useEffect(() => {
+    if (!domain) return;
+    let cancelled = false;
+    getRemoteServerName(domain).then((name) => {
+      if (!cancelled && name) setServerName(name);
+    });
+    return () => { cancelled = true; };
+  }, [domain]);
+
   const doAction = async (action: string, confirmMsg: string) => {
     if (!confirm(confirmMsg)) return;
     setMsg("");
@@ -192,7 +203,14 @@ export default function RemoteServerDetailPage() {
           onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
         />
         <div>
-          <div style={{ fontWeight: 600, fontSize: "1.1em" }}>{server.domain}</div>
+          <div style={{ fontWeight: 600, fontSize: "1.1em" }}>
+            {serverName ? (
+              <>
+                {serverName}
+                <span style={{ marginLeft: 10, fontWeight: 400, fontSize: "0.8em", color: "var(--text-muted)" }}>{server.domain}</span>
+              </>
+            ) : server.domain}
+          </div>
           <div style={{ display: "flex", gap: 16, fontSize: "0.85em", color: "var(--text-muted)", marginTop: 4 }}>
             <span>유저 {server.total_users}명</span>
             <span>팔로우 {server.local_following}</span>
