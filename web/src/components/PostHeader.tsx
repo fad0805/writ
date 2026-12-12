@@ -94,9 +94,6 @@ export default React.memo(function PostHeader({ post, emojiList, postEmojis, pos
         </Link>
       </div>
       <span className="post-time">
-        <span className={`vis-badge vis-${post.visibility}`}>
-          <Icon name={VIS_ICONS[post.visibility] || "globe"} />
-        </span>
         <PostTime createdAt={post.created_at} href={finalTimeHref} external={timeHrefExternal} />
         {post.edited_at && (
           onShowEdits ? (
@@ -119,6 +116,9 @@ export default React.memo(function PostHeader({ post, emojiList, postEmojis, pos
             </Link>
           )
         )}
+        <span className={`vis-badge vis-${post.visibility}`}>
+          <Icon name={VIS_ICONS[post.visibility] || "globe"} />
+        </span>
       </span>
     </div>
   );

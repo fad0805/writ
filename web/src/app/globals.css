@@ -922,19 +922,19 @@ input:focus {
   min-width: 0;
 }
 .post-name-wrap {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  display: block;
   min-width: 0;
   overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   flex: 1 1 auto;
 }
 .post-name-wrap .post-author,
 .post-name-wrap .post-username {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: inline;
+  overflow: visible;
+  text-overflow: clip;
   white-space: nowrap;
-  flex-shrink: 1;
 }
 
 .post-author-avatar {
@@ -960,7 +960,11 @@ input:focus {
   gap: 3px;
   white-space: nowrap;
   min-width: 80px;
+  flex-shrink: 0;
   justify-content: flex-end;
+}
+.post-time .vis-badge {
+  margin-right: 0;
 }
 
 .post-edited-badge {
@@ -6991,17 +6995,6 @@ input.deck-column-input {
 .deck-column-posts .post-card {
   padding: 12px;
   margin-bottom: 2px;
-}
-
-.layout-deck .post-time {
-  min-width: 0;
-  overflow: hidden;
-}
-.layout-deck .post-time a {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* ── Deck detail columns ── */
