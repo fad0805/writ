@@ -4,11 +4,13 @@ import html
 import json
 import logging
 import re
+import time
 from urllib.parse import parse_qs, urlencode, urlparse
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from app.core.federation import _check_fetch_domain_allowed
 from app.core.auth import get_current_user, require_auth
 from app.core.permissions import is_staff
 from app.db.database import get_session
@@ -154,6 +156,52 @@ def api_server_info(request: Request):
             "app_icon": settings.app_icon,
             "enable_reactions": settings.enable_reactions is not False,
         }
+
+
+# ── Remote server name ──
+
+_REMOTE_SERVER_NAME_CACHE: dict[str, tuple[str, float]] = {}
+_REMOTE_SERVER_NAME_TTL = 6 * 60 * 60
+_REMOTE_DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+
+
+@meta_router.get("/remote-server-name")
+def api_remote_server_name(domain: str):
+    domain = (domain or "").strip().lower()
+    if not _REMOTE_DOMAIN_RE.match(domain):
+        raise HTTPException(status_code=400, detail="잘못된 도메인입니다.")
+    now = time.time()
+    cached = _REMOTE_SERVER_NAME_CACHE.get(domain)
+    if cached and now - cached[1] < _REMOTE_SERVER_NAME_TTL:
+        return {"domain": domain, "name": cached[0]}
+    if _check_fetch_domain_allowed(f"https://{domain}"):
+        return {"domain": domain, "name": ""}
+    name = ""
+    endpoints = (
+        ("/api/server-info", "name"),
+        ("/api/v2/instance", "title"),
+        ("/api/v1/instance", "title"),
+        ("/api/meta", "name"),
+    )
+    for path, key in endpoints:
+        resp = validated_get(
+            f"https://{domain}{path}",
+            headers={"Accept": "application/json"},
+            timeout=5,
+            max_size=256 * 1024,
+        )
+        if resp is None or resp.status_code != 200:
+            continue
+        try:
+            data = resp.json()
+        except Exception:
+            continue
+        value = data.get(key) if isinstance(data, dict) else None
+        if isinstance(value, str) and value.strip():
+            name = value.strip()[:60]
+            break
+    _REMOTE_SERVER_NAME_CACHE[domain] = (name, now)
+    return {"domain": domain, "name": name}
 
 
 # ── Client Log ──

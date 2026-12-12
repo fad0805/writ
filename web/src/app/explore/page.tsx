@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { Suspense } from "react";
 import { useAuth } from "@/lib/auth";
 import ClickableCover from "@/components/ClickableCover";
+import RemoteServerChip from "@/components/RemoteServerChip";
 import { getCustomEmojis, renderCustomEmojis, CustomEmoji } from "@/lib/emojis";
 import { sanitizeName } from "@/lib/sanitize";
 
@@ -328,6 +329,7 @@ function ExploreContent() {
                             <h3 className="novel-card-title">{n.title}</h3>
                             <p className="novel-author novel-card-author-wrap">
                               by <a href={`/@${n.author?.username}`} onClick={(e) => e.stopPropagation()} className="novel-card-author">{n.author?.display_name || n.author?.username}</a>
+                              {n.is_remote && <RemoteServerChip url={n.remote_url || n.ap_id} />}
                             </p>
                             <p className="novel-desc novel-card-desc">{(n.description || "").slice(0, 120)}{n.description && n.description.length > 120 ? "..." : ""}</p>
                             <div className="novel-meta">
