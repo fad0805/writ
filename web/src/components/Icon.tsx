@@ -5,6 +5,7 @@ import { LuBuilding2, LuColumns3, LuGripVertical } from "react-icons/lu";
 import { RiBookShelfFill, RiBookShelfLine } from "react-icons/ri";
 import { AiFillHome, AiOutlineHome } from "react-icons/ai";
 import { SiBookstack, SiWikibooks } from "react-icons/si";
+import { MdOutlineFormatListBulleted } from "react-icons/md";
 import {
   FiArchive,
   FiAtSign,
@@ -26,7 +27,6 @@ import {
   FiHome,
   FiImage,
   FiLink,
-  FiList,
   FiLock,
   FiLogOut,
   FiMail,
@@ -117,7 +117,7 @@ const ICONS: Record<string, IconType> = {
   direct: FiSend,
   x: FiX,
   link: FiLink,
-  list: FiList,
+  list: MdOutlineFormatListBulleted,
   flag: FiFlag,
   pen_solid: FaPen,
   pin: FiMapPin,
