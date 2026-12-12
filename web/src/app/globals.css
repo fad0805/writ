@@ -1890,11 +1890,17 @@ input[type="checkbox"] {
   gap: 15px;
   color: var(--text-muted);
   font-size: 0.9em;
-  margin: 10px 0;
+  margin: 20px 0 10px;
+}
+.novel-status-stats {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin-left: auto;
 }
 .novel-description {
   color: var(--text-secondary);
-  margin: 10px 0;
+  margin: 10px 0 40px;
 }
 .author-actions {
   display: flex;
@@ -4588,6 +4594,8 @@ input[type="checkbox"] {
   .series-filter-tabs { display: flex; border-radius: 0; }
   .series-scope-tabs { border-radius: 0; }
   .series-page-header { padding-left: 12px; padding-right: 12px; }
+  .novel-status { flex-wrap: wrap; row-gap: 6px; }
+  .novel-status-stats { flex-basis: 100%; margin-left: 0; }
   .post-form-desktop { display: none; }
   .mobile-fab { display: flex; }
   .mobile-composer-overlay { display: flex; }

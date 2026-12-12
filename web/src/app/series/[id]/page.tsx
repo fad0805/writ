@@ -235,27 +235,33 @@ export default function NovelDetailPage() {
               {actionButtons}
             </div>
             <div className="series-header-top">
-              <h2>{novel.title}</h2>
-              <p className="novel-author" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                by <Link href={`/@${author?.username}`}>{author?.display_name || author?.username}</Link>
-                {user && !isMine && (
-                  <button onClick={toggleFollow} className={`btn btn-small series-follow-inline ${isFollowing ? "btn-outline" : "btn-primary"}`} style={{ marginLeft: 4 }}>
-                    {isFollowing ? "팔로잉" : "팔로우"}
-                  </button>
-                )}
-              </p>
+              <div>
+                <h2>{novel.title}</h2>
+                <p className="novel-author" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  by <Link href={`/@${author?.username}`}>{author?.display_name || author?.username}</Link>
+                  {user && !isMine && (
+                    <button onClick={toggleFollow} className={`btn btn-small series-follow-inline ${isFollowing ? "btn-outline" : "btn-primary"}`} style={{ marginLeft: 4 }}>
+                      {isFollowing ? "팔로잉" : "팔로우"}
+                    </button>
+                  )}
+                </p>
+              </div>
             </div>
           </div>
         </div>
+        {novel.description && <p className="novel-description">{novel.description}</p>}
         <div className="novel-status">
           <span><Icon name={STATUS_ICONS[novel.status] || "edit"} /> {STATUS_LABELS[novel.status] || "연재중"}</span>
           <span><Icon name="book" /> 총 {novel.episode_count}화</span>
-          {isMine && typeof novel.total_views === 'number' && <span><Icon name="eye" /> 총 {novel.total_views}회 조회</span>}
-          {isMine && typeof (novel as NovelWithFollowers).followers_count === 'number' && <span><Icon name="user" /> {(novel as NovelWithFollowers).followers_count}명 팔로우</span>}
           {novel.is_remote && <RemoteBadge url={novel.remote_url || novel.ap_id} />}
           <span><Icon name={novel.visibility === "public" ? "globe" : novel.visibility === "unlisted" ? "eye" : "lock"} /> {novel.visibility === "public" ? "전체공개" : novel.visibility === "unlisted" ? "공개" : "비공개"}</span>
+          {isMine && (
+            <span className="novel-status-stats">
+              {typeof novel.total_views === 'number' && <span><Icon name="eye" /> 총 {novel.total_views}회 조회</span>}
+              {typeof (novel as NovelWithFollowers).followers_count === 'number' && <span><Icon name="user" /> {(novel as NovelWithFollowers).followers_count}명 팔로우</span>}
+            </span>
+          )}
         </div>
-        {novel.description && <p className="novel-description">{novel.description}</p>}
         {novel.tags && <p className="novel-tags"><Icon name="tag" /> {novel.tags.split(/[ ,]+/).filter(Boolean).map((t, i) => <span key={i} className="tag-spacing">{t}</span>)}</p>}
       </div>
 
