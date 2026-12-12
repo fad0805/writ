@@ -125,7 +125,7 @@ export default function MobileNav() {
     <>
       <nav className="mobile-nav">
         <button onClick={() => { if (pathname?.startsWith("/timeline")) { document.querySelector(".main-content")?.scrollTo({ top: 0, behavior: "smooth" }); } else { const saved = storageGet("lastTimelineTab") || "home"; router.push(`/timeline/${saved}`); } }} className={`mobile-nav-item${pathname?.startsWith("/timeline") ? " active" : ""}`}>
-          <Icon name={pathname?.startsWith("/timeline") ? "home_solid" : "home"} size={20} />
+          <Icon name={pathname?.startsWith("/timeline") ? "home_filled" : "home_outline"} size={20} />
           <span>홈</span>
         </button>
         <Link href="/explore" className={`mobile-nav-item${isActive("/explore") ? " active" : ""}`}>

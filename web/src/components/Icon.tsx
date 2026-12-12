@@ -3,6 +3,7 @@ import type { IconType } from "react-icons";
 import { GiShield } from "react-icons/gi";
 import { LuBuilding2, LuColumns3, LuGripVertical } from "react-icons/lu";
 import { RiBookShelfFill, RiBookShelfLine } from "react-icons/ri";
+import { AiFillHome, AiOutlineHome } from "react-icons/ai";
 import {
   FiArchive,
   FiAtSign,
@@ -70,6 +71,8 @@ import {
 const ICONS: Record<string, IconType> = {
   home: FiHome,
   home_solid: FaHouse,
+  home_filled: AiFillHome,
+  home_outline: AiOutlineHome,
   bell: FiBell,
   bell_solid: FaBell,
   mention: FiAtSign,
