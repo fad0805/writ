@@ -329,12 +329,12 @@ export default function Sidebar({ deckCollapsed = false, onToggleDeckCollapse }:
           <Icon name="bell_solid" /> 알림
           {showUnreadNotifs && <span className="notif-dot" />}
         </NavItem>
+        <NavItem href="/tags/followed" active={isActive("/tags/followed")}>
+          <Icon name="tag" /> 팔로우 태그
+        </NavItem>
         <li className="nav-divider" />
         <NavItem href="/explore" active={isActive("/explore")}>
           <Icon name="search" /> 탐색
-        </NavItem>
-        <NavItem href="/tags/followed" active={isActive("/tags/followed")}>
-          <Icon name="tag" /> 팔로우 태그
         </NavItem>
         <li className="nav-divider" />
         <NavItem href="/series/my" active={isActive("/series/my")}>
@@ -347,14 +347,14 @@ export default function Sidebar({ deckCollapsed = false, onToggleDeckCollapse }:
           <Icon name="shelf" /> 모든 시리즈
         </NavItem>
         <li className="nav-divider" />
+        <NavItem href="/lists" active={isActive("/lists")}>
+          <Icon name="list" /> 리스트
+        </NavItem>
         <NavItem href="/bookmarks" active={isActive("/bookmarks")}>
           <Icon name="bookmark_solid" /> 북마크
         </NavItem>
         <NavItem href="/favorites" active={isActive("/favorites")}>
           <Icon name="star_filled" /> 즐겨찾기
-        </NavItem>
-        <NavItem href="/lists" active={isActive("/lists")}>
-          <Icon name="list" /> 리스트
         </NavItem>
         <li className="nav-divider" />
         <NavItem href="/users/settings" active={isActive("/users/settings")}>
