@@ -230,15 +230,15 @@ export default function NovelDetailPage() {
             )}
           </div>
           <div className="series-header-info">
-            <div className="series-header-btns" style={{ marginBottom: 12, display: "flex", justifyContent: "flex-end", gap: 6, flexWrap: "wrap" }}>
-              {actionButtons}
-            </div>
             <div className="series-header-top">
               <div>
                 <h2>{novel.title}</h2>
                 <p className="novel-author" style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   by <Link href={`/@${author?.username}`}>{author?.display_name || author?.username}</Link>
                 </p>
+              </div>
+              <div className="series-header-btns">
+                {actionButtons}
               </div>
             </div>
             <div className="novel-status">
