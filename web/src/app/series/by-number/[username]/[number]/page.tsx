@@ -221,8 +221,8 @@ export default function NovelByNumberPage() {
               </div>
             </div>
             <div className="novel-status">
-              <span className={`series-status-${novel.status}`}><Icon name={({ ongoing: "edit", hiatus: "moon", discontinued: "x", completed: "check" } as Record<string,string>)[novel.status] || "edit"} /> {({ ongoing: "연재중", hiatus: "휴재", discontinued: "연재중단", completed: "완결" } as Record<string,string>)[novel.status] || "연재중"}</span>
               <span><Icon name="book" /> 총 {novel.episode_count}화</span>
+              <span className={`series-status-${novel.status}`}><Icon name={({ ongoing: "edit", hiatus: "moon", discontinued: "x", completed: "check" } as Record<string,string>)[novel.status] || "edit"} /> {({ ongoing: "연재중", hiatus: "휴재", discontinued: "연재중단", completed: "완결" } as Record<string,string>)[novel.status] || "연재중"}</span>
               <span className={`series-vis series-vis-${novel.visibility === "public" ? "public" : novel.visibility === "unlisted" ? "home" : "followers"}`}><Icon name={novel.visibility === "public" ? "globe" : novel.visibility === "unlisted" ? "home" : "lock"} /> {novel.visibility === "public" ? "전체공개" : novel.visibility === "unlisted" ? "공개" : "비공개"}</span>
               {isMine && (
                 <span className="novel-status-stats">
