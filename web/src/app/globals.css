@@ -6993,6 +6993,17 @@ input.deck-column-input {
   margin-bottom: 2px;
 }
 
+.layout-deck .post-time {
+  min-width: 0;
+  overflow: hidden;
+}
+.layout-deck .post-time a {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ── Deck detail columns ── */
 .deck-column-slot {
   position: relative;
