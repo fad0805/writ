@@ -28,7 +28,7 @@ const EPISODE_PAGE_SIZE = 20;
 function CoverImg({ novel, coverRevealed, setCoverRevealed }: { novel: NovelData; coverRevealed: boolean; setCoverRevealed: (v: boolean) => void }) {
   const isCovSensitive = novel.is_sensitive;
   return (
-    <div style={{ position: "relative", display: "inline-block" }}>
+    <div style={{ position: "relative", display: "block", width: "100%", height: "100%", overflow: "hidden", borderRadius: "inherit" }}>
       <img src={novel.cover_image} alt="" className="cover-img" style={{ filter: isCovSensitive && !coverRevealed ? "blur(12px)" : "none", transition: "filter 0.2s", cursor: isCovSensitive ? "pointer" : undefined }} onClick={() => { if (isCovSensitive && !coverRevealed) setCoverRevealed(true); }} />
       {isCovSensitive && coverRevealed && <button onClick={(e) => { e.stopPropagation(); setCoverRevealed(false); }} style={{ position: "absolute", top: 4, right: 4, zIndex: 2, background: "rgba(0,0,0,0.6)", border: "none", borderRadius: 4, color: "#fff", fontSize: 12, padding: "3px 10px", cursor: "pointer" }}>가리기</button>}
       {isCovSensitive && !coverRevealed && <div style={{ position: "absolute", inset: 0, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }} onClick={() => setCoverRevealed(true)}><span style={{ background: "rgba(0,0,0,0.6)", color: "#fff", fontSize: 12, fontWeight: 600, padding: "6px 14px", borderRadius: 6 }}>클릭하여 표시</span></div>}
