@@ -1890,7 +1890,7 @@ input[type="checkbox"] {
   gap: 15px;
   color: var(--text-muted);
   font-size: 0.9em;
-  margin: 20px 0 10px;
+  margin: 20px 0 0;
 }
 .novel-status-stats {
   display: flex;
