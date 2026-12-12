@@ -3531,6 +3531,9 @@ input[type="checkbox"] {
 }
 
 /* ── Series detail page ── */
+.series-mobile-actions {
+  display: none;
+}
 .series-header-row {
   display: flex;
   gap: 16px;
@@ -3585,6 +3588,24 @@ input[type="checkbox"] {
 }
 .series-more-menu button:hover {
   background: var(--bg-secondary);
+}
+
+@media (max-width: 768px) {
+  .series-mobile-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 0 12px;
+    margin-bottom: 12px;
+  }
+  .series-header-btns {
+    display: none !important;
+  }
+  .series-follow-inline {
+    display: none !important;
+  }
 }
 
 /* ── Episode actions row ── */

@@ -124,8 +124,74 @@ export default function NovelByNumberPage() {
   if (loading) return <p className="empty-state">로딩 중...</p>;
   if (!novel) return <p className="empty-state">시리즈를 찾을 수 없습니다.</p>;
 
+  const followOrNewButton = user && !isMine ? (
+    <button onClick={toggleFollow} className={`btn btn-small ${isFollowing ? "btn-outline" : "btn-primary"}`}>
+      {isFollowing ? "팔로잉" : "팔로우"}
+    </button>
+  ) : isMine ? (
+    <button className="btn btn-primary btn-small" onClick={() => router.push(`/series/${novel.id}/episodes/new`)}>새 에피소드</button>
+  ) : null;
+
+  const shareMenu = (
+    <div className="series-more-wrap">
+      <button className="action-btn" title="공유" onClick={(e) => { e.stopPropagation(); setShowShareMenu(!showShareMenu); }}><Icon name="share" /></button>
+      {showShareMenu && (
+        <div className="series-more-menu" onClick={(e) => e.stopPropagation()}>
+          <button onClick={() => { setShowShareMenu(false); setShowSharePost(true); }}><Icon name="edit" /> 포스트 공유</button>
+          <button onClick={() => { navigator.clipboard.writeText(window.location.origin + `/series/by-number/${params.username}/${params.number}`); setShowShareMenu(false); }}><Icon name="link" /> 링크 복사</button>
+        </div>
+      )}
+    </div>
+  );
+
+  const moreMenu = (
+    <div className="series-more-wrap" onClick={() => setShowMoreMenu(!showMoreMenu)}>
+      <button className="action-btn" title="더보기"><Icon name="menu" /></button>
+      {showMoreMenu && (
+        <div className="series-more-menu" onClick={(e) => e.stopPropagation()}>
+          {novel.visibility !== "private" && <button onClick={() => { navigator.clipboard.writeText(window.location.origin + `/series/by-number/${params.username}/${params.number}`); setShowMoreMenu(false); }}><Icon name="link" /> 링크 복사</button>}
+          {user && !isMine && (
+            <button onClick={async () => {
+              if (isSeriesMuted) { await fetch(`/api/mutes/series/${novel.id}`, { method: "DELETE", credentials: "include" }); setIsSeriesMuted(false); }
+              else { await fetch(`/api/mutes/series/${novel.id}`, { method: "POST", credentials: "include" }); setIsSeriesMuted(true); }
+              setShowMoreMenu(false);
+            }}><Icon name={isSeriesMuted ? "mute" : "bell"} /> {isSeriesMuted ? "뮤트 해제" : "시리즈 뮤트"}</button>
+          )}
+          {user && !isMine && (
+            <button onClick={() => { setShowReport(true); setReportReason(""); setReportError(""); setReportDone(false); setSelectedRuleIds([]); fetch("/api/rules").then((r) => r.json()).then((d) => setReportRules(d)).catch(() => {}); setShowMoreMenu(false); }}><Icon name="flag" /> 신고</button>
+          )}
+          {isMine && (
+            <>
+              <button onClick={async () => {
+                const wasPinned = isSeriesPinned;
+                setIsSeriesPinned(!wasPinned);
+                const res = await fetch(`/api/${wasPinned ? "unpin" : "pin"}/series/${novel.id}`, { method: "POST", credentials: "include" });
+                if (!res.ok) { setIsSeriesPinned(wasPinned); const d = await res.json().catch(() => ({})); if (d.detail) alert(d.detail); }
+                setShowMoreMenu(false);
+              }}><Icon name={isSeriesPinned ? "pin_filled" : "pin"} /> 고정</button>
+              <button onClick={() => { router.push(`/series/${novel.id}/edit`); setShowMoreMenu(false); }}><Icon name="edit" /> 시리즈 편집</button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const actionButtons = (
+    <>
+      {followOrNewButton}
+      {shareMenu}
+      {moreMenu}
+    </>
+  );
+
   return (
     <>
+      <div className="series-mobile-actions">
+        {shareMenu}
+        {moreMenu}
+        {followOrNewButton}
+      </div>
       <div className="novel-header">
         <div className="series-header-row">
           <div className="cover-wrap-120">
@@ -144,51 +210,7 @@ export default function NovelByNumberPage() {
                 </p>
               </div>
               <div className="series-header-btns">
-                {user && !isMine && (
-                  <button onClick={toggleFollow} className={`btn btn-small ${isFollowing ? "btn-outline" : "btn-primary"}`}>
-                    {isFollowing ? "팔로잉" : "팔로우"}
-                  </button>
-                )}
-                {isMine && <button className="btn btn-primary btn-small" onClick={() => router.push(`/series/${novel.id}/episodes/new`)}>새 에피소드</button>}
-                <div className="series-more-wrap">
-                  <button className="action-btn" title="공유" onClick={(e) => { e.stopPropagation(); setShowShareMenu(!showShareMenu); }}><Icon name="share" /></button>
-                  {showShareMenu && (
-                    <div className="series-more-menu" onClick={(e) => e.stopPropagation()}>
-                      <button onClick={() => { setShowShareMenu(false); setShowSharePost(true); }}><Icon name="edit" /> 포스트 공유</button>
-                      <button onClick={() => { navigator.clipboard.writeText(window.location.origin + `/series/by-number/${params.username}/${params.number}`); setShowShareMenu(false); }}><Icon name="link" /> 링크 복사</button>
-                    </div>
-                  )}
-                </div>
-                <div className="series-more-wrap" onClick={() => setShowMoreMenu(!showMoreMenu)}>
-                  <button className="action-btn" title="더보기"><Icon name="menu" /></button>
-                  {showMoreMenu && (
-                    <div className="series-more-menu" onClick={(e) => e.stopPropagation()}>
-                      {novel.visibility !== "private" && <button onClick={() => { navigator.clipboard.writeText(window.location.origin + `/series/by-number/${params.username}/${params.number}`); setShowMoreMenu(false); }}><Icon name="link" /> 링크 복사</button>}
-                      {user && !isMine && (
-                        <button onClick={async () => {
-                          if (isSeriesMuted) { await fetch(`/api/mutes/series/${novel.id}`, { method: "DELETE", credentials: "include" }); setIsSeriesMuted(false); }
-                          else { await fetch(`/api/mutes/series/${novel.id}`, { method: "POST", credentials: "include" }); setIsSeriesMuted(true); }
-                          setShowMoreMenu(false);
-                        }}><Icon name={isSeriesMuted ? "mute" : "bell"} /> {isSeriesMuted ? "뮤트 해제" : "시리즈 뮤트"}</button>
-                      )}
-                      {user && !isMine && (
-                        <button onClick={() => { setShowReport(true); setReportReason(""); setReportError(""); setReportDone(false); setSelectedRuleIds([]); fetch("/api/rules").then((r) => r.json()).then((d) => setReportRules(d)).catch(() => {}); setShowMoreMenu(false); }}><Icon name="flag" /> 신고</button>
-                      )}
-                      {isMine && (
-                        <>
-                          <button onClick={async () => {
-                            const wasPinned = isSeriesPinned;
-                            setIsSeriesPinned(!wasPinned);
-                            const res = await fetch(`/api/${wasPinned ? "unpin" : "pin"}/series/${novel.id}`, { method: "POST", credentials: "include" });
-                            if (!res.ok) { setIsSeriesPinned(wasPinned); const d = await res.json().catch(() => ({})); if (d.detail) alert(d.detail); }
-                            setShowMoreMenu(false);
-                          }}><Icon name={isSeriesPinned ? "pin_filled" : "pin"} /> 고정</button>
-                          <button onClick={() => { router.push(`/series/${novel.id}/edit`); setShowMoreMenu(false); }}><Icon name="edit" /> 시리즈 편집</button>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
+                {actionButtons}
               </div>
             </div>
           </div>
