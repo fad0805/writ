@@ -8,8 +8,6 @@ import ClickableCover from "@/components/ClickableCover";
 import RemoteServerChip from "@/components/RemoteServerChip";
 import { hashColor } from "@/lib/avatar";
 
-type NovelWithFollowers = NovelData & { followers_count?: number };
-
 export default function FollowedNovelsPage() {
   const router = useRouter();
   const touchStartX = useRef(0);
@@ -97,8 +95,7 @@ export default function FollowedNovelsPage() {
           <div className="my-series-meta-row">
             <div className="novel-meta">
               <span><Icon name="book" /> {n.episode_count}화</span>
-              <span><Icon name={({ ongoing: "edit", hiatus: "moon", discontinued: "x", completed: "check" } as Record<string,string>)[n.status] || "edit"} /> {({ ongoing: "연재중", hiatus: "휴재", discontinued: "연재중단", completed: "완결" } as Record<string,string>)[n.status] || "연재중"}</span>
-              <span><Icon name="users" /> {(n as NovelWithFollowers).followers_count || 0}</span>
+              <span className={`series-status-${n.status}`}><Icon name={({ ongoing: "edit", hiatus: "moon", discontinued: "x", completed: "check" } as Record<string,string>)[n.status] || "edit"} /> {({ ongoing: "연재중", hiatus: "휴재", discontinued: "연재중단", completed: "완결" } as Record<string,string>)[n.status] || "연재중"}</span>
             </div>
             <div className="novel-actions my-series-actions">
               <button className="btn btn-small btn-danger op-70" onClick={(e) => handleUnfollow(e, n.id)}>구독 해제</button>
