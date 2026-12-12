@@ -4586,6 +4586,7 @@ input[type="checkbox"] {
   .mobile-nav { display: flex; }
   .mobile-more-overlay { display: flex; }
   .series-filter-tabs { display: flex; }
+  .series-page-header { padding-left: 12px; padding-right: 12px; }
   .post-form-desktop { display: none; }
   .mobile-fab { display: flex; }
   .mobile-composer-overlay { display: flex; }

@@ -107,7 +107,7 @@ export default function FollowedNovelsPage() {
 
   return (
     <>
-      <div className="page-header">
+      <div className="page-header series-page-header">
         <h2><Icon name="bookmark" /> 구독 시리즈</h2>
       </div>
       <div className="series-filter-tabs">

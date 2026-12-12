@@ -98,7 +98,7 @@ export default function NovelsPage() {
 
   return (
     <>
-      <div className="page-header">
+      <div className="page-header series-page-header">
         <h2><Icon name="shelf" /> 모든 시리즈</h2>
       </div>
       {user && (

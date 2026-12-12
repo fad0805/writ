@@ -96,7 +96,7 @@ export default function MyNovelsPage() {
 
   return (
     <>
-      <div className="page-header">
+      <div className="page-header series-page-header">
         <h2><Icon name="book_solid" /> 내 시리즈</h2>
         <Link href="/series/new" className="btn btn-primary">새 시리즈</Link>
       </div>
