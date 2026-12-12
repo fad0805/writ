@@ -1895,15 +1895,22 @@ input[type="checkbox"] {
 .novel-status {
   display: flex;
   gap: 15px;
+  flex-wrap: wrap;
+  row-gap: 2px;
   color: var(--text-muted);
-  font-size: 0.9em;
-  margin: 20px 0 0;
+  font-size: 0.8em;
+  line-height: 1.3;
+  margin: 14px 0 16px;
+}
+.novel-status .icon-wrap svg {
+  width: 1em;
+  height: 1em;
 }
 .novel-status-stats {
   display: flex;
   align-items: center;
   gap: 15px;
-  margin-left: auto;
+  flex-basis: 100%;
 }
 .series-vis-public { color: var(--text-dim); }
 .series-vis-public svg { stroke: #4fc3f7; }
@@ -1917,7 +1924,7 @@ input[type="checkbox"] {
 .series-status-completed svg { stroke: #4fc3f7; }
 .novel-description {
   color: var(--text-secondary);
-  margin: 10px 0 40px;
+  margin: 10px 0 16px;
 }
 .author-actions {
   display: flex;
@@ -2850,7 +2857,7 @@ input[type="checkbox"] {
 .novel-actions { margin-top: 12px; display: flex; gap: 8px; justify-content: flex-end; }
 
 .novel-tags {
-  margin-top: 4px;
+  margin: 4px 0 0;
   font-size: 0.85em;
   color: var(--accent);
   display: flex;
@@ -4633,8 +4640,6 @@ input[type="checkbox"] {
   .series-filter-tabs { display: flex; border-radius: 0; }
   .series-scope-tabs { border-radius: 0; }
   .series-page-header { padding-left: 12px; padding-right: 12px; }
-  .novel-status { flex-wrap: wrap; row-gap: 6px; }
-  .novel-status-stats { flex-basis: 100%; margin-left: 0; }
   .post-form-desktop { display: none; }
   .mobile-fab { display: flex; }
   .mobile-composer-overlay { display: flex; }

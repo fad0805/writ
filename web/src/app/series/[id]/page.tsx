@@ -241,20 +241,20 @@ export default function NovelDetailPage() {
                 </p>
               </div>
             </div>
+            <div className="novel-status">
+              <span className={`series-status-${novel.status}`}><Icon name={STATUS_ICONS[novel.status] || "edit"} /> {STATUS_LABELS[novel.status] || "연재중"}</span>
+              <span><Icon name="book" /> 총 {novel.episode_count}화</span>
+              <span className={`series-vis series-vis-${novel.visibility === "public" ? "public" : novel.visibility === "unlisted" ? "home" : "followers"}`}><Icon name={novel.visibility === "public" ? "globe" : novel.visibility === "unlisted" ? "home" : "lock"} /> {novel.visibility === "public" ? "전체공개" : novel.visibility === "unlisted" ? "공개" : "비공개"}</span>
+              {isMine && (
+                <span className="novel-status-stats">
+                  {typeof novel.total_views === 'number' && <span><Icon name="eye" /> 총 {novel.total_views}회 조회</span>}
+                  {typeof (novel as NovelWithFollowers).followers_count === 'number' && <span><Icon name="user" /> {(novel as NovelWithFollowers).followers_count}명 팔로우</span>}
+                </span>
+              )}
+            </div>
           </div>
         </div>
         {novel.description && <p className="novel-description">{novel.description}</p>}
-        <div className="novel-status">
-          <span className={`series-status-${novel.status}`}><Icon name={STATUS_ICONS[novel.status] || "edit"} /> {STATUS_LABELS[novel.status] || "연재중"}</span>
-          <span><Icon name="book" /> 총 {novel.episode_count}화</span>
-          <span className={`series-vis series-vis-${novel.visibility === "public" ? "public" : novel.visibility === "unlisted" ? "home" : "followers"}`}><Icon name={novel.visibility === "public" ? "globe" : novel.visibility === "unlisted" ? "home" : "lock"} /> {novel.visibility === "public" ? "전체공개" : novel.visibility === "unlisted" ? "공개" : "비공개"}</span>
-          {isMine && (
-            <span className="novel-status-stats">
-              {typeof novel.total_views === 'number' && <span><Icon name="eye" /> 총 {novel.total_views}회 조회</span>}
-              {typeof (novel as NovelWithFollowers).followers_count === 'number' && <span><Icon name="user" /> {(novel as NovelWithFollowers).followers_count}명 팔로우</span>}
-            </span>
-          )}
-        </div>
         {novel.tags && <p className="novel-tags"><Icon name="tag" /> {novel.tags.split(/[ ,]+/).filter(Boolean).map((t, i) => <span key={i} className="tag-spacing">{t}</span>)}</p>}
       </div>
 
