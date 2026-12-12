@@ -2850,7 +2850,7 @@ input[type="checkbox"] {
 .novel-card:hover { border-color: var(--card-hover); }
 .novel-card-body { padding: 20px; }
 .novel-card-body h3 a { color: var(--text-white); }
-.novel-card-body h3 { margin-bottom: 8px; font-size: 1.1em; }
+.novel-card-body h3 { margin-bottom: 0; font-size: 1.1em; }
 .novel-author { color: var(--text-muted); font-size: 0.85em; margin-bottom: 10px; }
 .novel-desc { color: var(--text-muted); font-size: 0.9em; margin-bottom: 12px; }
 .novel-meta { display: flex; gap: 12px; color: var(--text-muted); font-size: 0.85em; flex-wrap: wrap; }
@@ -3546,15 +3546,22 @@ input[type="checkbox"] {
   flex: 1;
   min-width: 0;
 }
+.novel-card-content-stretch {
+  display: flex;
+  flex-direction: column;
+}
+.novel-card-content-stretch > .novel-meta {
+  margin-top: auto;
+}
 .novel-card-title {
   font-size: 1em;
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 .novel-card-author {
   color: var(--accent);
 }
 .novel-card-author-wrap {
-  margin-bottom: 6px;
+  margin-bottom: 12px;
 }
 .novel-card-desc {
   margin-bottom: 6px;

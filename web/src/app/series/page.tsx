@@ -81,7 +81,7 @@ export default function NovelsPage() {
             </div>
           )}
         </div>
-        <div className="novel-card-body-content">
+        <div className="novel-card-body-content novel-card-content-stretch">
           <h3 className="novel-card-title">{n.title}</h3>
           <p className="novel-author novel-card-author-wrap">
             by <span onClick={(e) => { e.stopPropagation(); router.push(`/@${n.author?.username}`); }} className="novel-card-author cursor-pointer">{n.author?.display_name || n.author?.username}</span>
