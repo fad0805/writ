@@ -132,7 +132,8 @@ echo -e "${YELLOW}[api]${NC} 마이그레이션 실행 중..."
 cd "$ROOT_DIR" && "$PYTHON" -m alembic upgrade head 2>&1 | _prefix_output "[migrate]" "$YELLOW" || echo -e "${YELLOW}[migrate]${NC} 마이그레이션 스킵 또는 완료"
 
 echo -e "${YELLOW}[api]${NC} 서버 시작 중 (포트 $BACKEND_PORT)..."
-cd "$ROOT_DIR" && APP_ENV=development PYTHONUNBUFFERED=1 "$PYTHON" -m uvicorn app.main:app --reload --reload-dir "$ROOT_DIR/app" --host 0.0.0.0 --port "$BACKEND_PORT" \
+# --ws-ping-interval 0: uvicorn 프로토콜 Ping keepalive 비활성화 (start.sh와 동일 이유).
+cd "$ROOT_DIR" && APP_ENV=development PYTHONUNBUFFERED=1 "$PYTHON" -m uvicorn app.main:app --reload --reload-dir "$ROOT_DIR/app" --host 0.0.0.0 --port "$BACKEND_PORT" --ws-ping-interval 0 \
   > >(tee -a "$COMBINED_LOG" | _prefix_output "[api]" "$GREEN") 2>&1 &
 BACKEND_PID=$!
 PIDS+=("$BACKEND_PID")

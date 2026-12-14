@@ -18,4 +18,9 @@ echo "$ALEMBIC_OUTPUT"
 # (일 단위 YYYY-MM-DD.log 자동 생성), 여기서 tee로 중복 기록하지 않는다.
 # stdout은 컨테이너 로그(docker compose logs)로 흘러간다.
 echo "[start] Starting uvicorn..."
-exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+# --ws-ping-interval 0: uvicorn의 프로토콜 레벨 Ping/Pong keepalive를 끈다.
+# 기본값(20초 Ping + 20초 Pong 대기)은 Pong을 보내지 않는 WebSocket 클라이언트를
+# 40초 뒤 1011로 끊는다. 코끼리라디오 같은 Mastodon 클라이언트는 실제 Mastodon
+# 스트리밍 서버(JSON {"event":"ping"}만 전송)에 맞춰져 있어 Pong을 처리하지 않는다.
+# 앱 레벨 keepalive는 streaming.py에서 30초마다 보내므로 그걸로 충분하다.
+exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --ws-ping-interval 0
