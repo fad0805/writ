@@ -110,6 +110,7 @@ def mastodon_instance(db: SASession = Depends(get_db)):
         "configuration": {
             "urls": {
                 "accounts": f"{BASE_URL}/authorize_fetch",
+                "streaming": f"wss://{DOMAIN}",
             },
             "vapid_key": vapid_pub or "",
             "accounts": {

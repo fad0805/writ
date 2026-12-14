@@ -14,6 +14,15 @@ from app.routes.mastodon_api._common import _status_json
 
 router = APIRouter()
 
+# SSE 응답 헤더. `no-transform`은 Next.js(rewrite 프록시)나 nginx 같은 중간
+# 프록시가 응답을 gzip으로 압축하지 않도록 한다. 압축 버퍼가 차면 그때까지
+# 이벤트가 전달되지 않아, 스트리밍 클라이언트가 읽기 타임아웃으로 연결을
+# 끊고 재연결을 반복하게 된다.
+STREAM_HEADERS = {
+    "Cache-Control": "no-cache, no-transform",
+    "X-Accel-Buffering": "no",
+}
+
 
 @router.get("/api/v1/streaming/health")
 async def streaming_health():
@@ -27,6 +36,22 @@ def _verify_session_cookie(request: Request) -> bool:
     if not token:
         return False
     return _decode_session_token(token) is not None
+
+
+def _websocket_authorized(websocket: WebSocket) -> bool:
+    """Authenticate a streaming WebSocket via session cookie or bearer token."""
+    session_token = websocket.cookies.get("session")
+    if session_token:
+        return _decode_session_token(session_token) is not None
+    access_token = websocket.query_params.get("access_token", "")
+    auth_header = websocket.headers.get("authorization", "")
+    if not access_token and auth_header.startswith("Bearer "):
+        access_token = auth_header[7:]
+    if not access_token:
+        return False
+    with get_session() as db:
+        mat = db.query(MastodonAccessToken).filter_by(access_token=access_token).first()
+        return bool(mat and mat.user_id is not None and scope_allowed(mat.scopes, "read"))
 
 
 @router.get("/api/stream")
@@ -47,7 +72,7 @@ async def sse_stream(request: Request):
                     yield ":keepalive\n\n"
         finally:
             remove_queue(q)
-    return StreamingResponse(event_gen(), media_type="text/event-stream")
+    return StreamingResponse(event_gen(), media_type="text/event-stream", headers=STREAM_HEADERS)
 
 
 def _mastodon_status_payload(raw: str) -> dict | None:
@@ -130,7 +155,7 @@ async def http_stream(request: Request):
     return StreamingResponse(
         event_gen(),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        headers=STREAM_HEADERS,
     )
 
 
@@ -161,28 +186,15 @@ async def http_stream_path(request: Request, stream: str):
     return StreamingResponse(
         event_gen(),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        headers=STREAM_HEADERS,
     )
 
 
+@router.websocket("/api/v1/streaming/{stream:path}")
 @router.websocket("/api/v1/streaming")
 @router.websocket("/api/v1/streaming/")
 async def websocket_stream(websocket: WebSocket):
-    token = websocket.cookies.get("session")
-    access_token = websocket.query_params.get("access_token", "")
-    auth_header = websocket.headers.get("authorization", "")
-    if not access_token and auth_header.startswith("Bearer "):
-        access_token = auth_header[7:]
-    if not token and not access_token:
-        await websocket.close(code=4001, reason="Unauthorized")
-        return
-    if not token and access_token:
-        with get_session() as db:
-            mat = db.query(MastodonAccessToken).filter_by(access_token=access_token).first()
-            if not mat or mat.user_id is None or not scope_allowed(mat.scopes, "read"):
-                await websocket.close(code=4001, reason="Unauthorized")
-                return
-    if token and _decode_session_token(token) is None:
+    if not _websocket_authorized(websocket):
         await websocket.close(code=4001, reason="Unauthorized")
         return
     await websocket.accept()

@@ -4,6 +4,11 @@ const API_HOST = process.env.API_HOST || "http://localhost:8000";
 
 const nextConfig: NextConfig = {
   turbopack: undefined,
+  // Mastodon 클라이언트(코끼리라디오 등)는 스트리밍 WebSocket 주소 끝에
+  // 슬래시를 붙여 `/api/v1/streaming/?stream=public`로 접속한다. Next.js가
+  // 슬래시를 제거하려고 308 리다이렉트를 반환하면 WebSocket 업그레이드가
+  // 완료되지 않아 클라이언트가 연결 실패 → 재연결을 반복한다.
+  skipTrailingSlashRedirect: true,
   async headers() {
     return [
       {
