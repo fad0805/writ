@@ -460,7 +460,7 @@ const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onRepl
 
   const postSensitive = post.is_sensitive || post.author.is_sensitive || !!post.summary;
   const mediaGallery = (sensitive: boolean) => (
-    <MediaGallery media={post.media_attachments || []} sensitive={sensitive} revealed={revealedSensitive} onReveal={() => setRevealedSensitive(true)} onHide={() => setRevealedSensitive(false)} onOpen={(i) => setViewerIndex(i)} />
+    <MediaGallery media={post.media_attachments || []} sensitive={sensitive} revealed={revealedSensitive} onReveal={() => setRevealedSensitive(true)} onHide={() => setRevealedSensitive(false)} onOpen={(i) => { setRevealedSensitive(true); setViewerIndex(i); }} />
   );
 
   return (

@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 
 export type ViewerMedia = { url: string; type?: string; alt?: string };
 
@@ -189,9 +190,11 @@ export default function MediaViewer({ media, index, onIndexChange, onClose }: {
 
   const handleMouseUp = useCallback(() => { setIsPanning(false); }, []);
 
-  if (index < 0 || !media[index]) return null;
+  if (index < 0 || !media[index] || typeof document === "undefined") return null;
   const m = media[index];
-  return (
+  // 뷰어를 body에 포털로 렌더링해 부모 카드/칼럼의 스택 컨텍스트나 overflow에
+  // 가려지지 않도록 한다. (특히 민감 미디어 오버레이가 뷰어 위에 겹치는 문제 방지)
+  return createPortal(
     <div className="reply-modal-backdrop active" onClick={onClose} style={{ zIndex: 2000 }}>
       {index > 0 && (
         <button onClick={(e) => { e.stopPropagation(); onIndexChange(index - 1); }} style={{ position: "absolute", left: 16, top: "50%", transform: "translateY(-50%)", background: "rgba(0,0,0,0.5)", border: "none", borderRadius: "50%", width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", zIndex: 10, fontSize: 20, color: "#fff" }}>‹</button>
@@ -217,6 +220,7 @@ export default function MediaViewer({ media, index, onIndexChange, onClose }: {
           <img ref={imgRef} src={m.url} alt={m.alt || ""} draggable={false} onDoubleClick={handleDblClick} style={{ maxWidth: "100%", maxHeight: "85vh", borderRadius: zoom > 1 ? 0 : 8, objectFit: "contain", transform: `scale(${zoom}) translate(${pan.x / zoom}px, ${pan.y / zoom}px)`, transition: isPanning || isPinching ? "none" : "transform 0.15s ease", userSelect: "none" }} />
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
