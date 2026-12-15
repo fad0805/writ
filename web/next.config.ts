@@ -4,6 +4,13 @@ const API_HOST = process.env.API_HOST || "http://localhost:8000";
 
 const nextConfig: NextConfig = {
   turbopack: undefined,
+  experimental: {
+    // proxy.ts가 /api/*를 백엔드로 넘길 때 Next.js 기본 10MB 제한이 걸린다.
+    // 에피소드 배경음악(최대 20MB) 업로드가 잘리지 않도록 여유 있게 올린다.
+    proxyClientMaxBodySize: "25mb",
+    // 큰 파일 업로드 중 프록시 기본 타임아웃으로 연결이 끊기지 않게 한다.
+    proxyTimeout: 120000,
+  },
   // Mastodon 클라이언트(코끼리라디오 등)는 스트리밍 WebSocket 주소 끝에
   // 슬래시를 붙여 `/api/v1/streaming/?stream=public`로 접속한다. Next.js가
   // 슬래시를 제거하려고 308 리다이렉트를 반환하면 WebSocket 업그레이드가
