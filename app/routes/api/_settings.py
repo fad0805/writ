@@ -1,13 +1,10 @@
 """Account settings, password/email, media upload endpoints extracted from _settings.py."""
-import io
 import json
 import re
 from urllib.parse import urlparse
-from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
-from PIL import Image, ImageOps, ImageSequence
 from sqlalchemy import or_
 
 from app.utils.image import guard_image
@@ -43,8 +40,8 @@ from app.models import (
 )
 from app.routes.api._auth import _send_verification_email
 from app.utils.log import log_admin_action
+from app.utils.media_store import store_media_upload
 from app.utils.storage import get_storage
-from app.utils.upload import MAX_IMAGE_SIZE, _validate_upload
 
 settings_router = APIRouter()
 
@@ -175,40 +172,7 @@ def api_settings_send_verification(request: Request):
 @settings_router.post("/media/upload")
 def api_upload_media(request: Request, file: UploadFile = File(...)):
     require_active_auth(request)
-    storage = get_storage()
-    ext, is_image, _is_video, is_audio = _validate_upload(file, allow_video=True, allow_audio=True, max_size=MAX_IMAGE_SIZE, label="미디어")
-    name = f"{uuid4().hex}.webp" if is_image else f"{uuid4().hex}{ext}"
-    key = f"media/{name}"
-    if is_image:
-        try:
-            img: Image.Image = Image.open(io.BytesIO(file.file.read()))
-        except (Image.DecompressionBombError, ValueError, OSError) as exc:
-            raise HTTPException(status_code=400, detail="미디어 이미지 해상도가 너무 큽니다.") from exc
-        buf = io.BytesIO()
-        if getattr(img, "is_animated", False) and getattr(img, "n_frames", 1) > 1:
-            frames: list[Image.Image] = []
-            durations: list[int] = []
-            for frame in ImageSequence.Iterator(img):
-                durations.append(frame.info.get("duration", 100) or 100)
-                frames.append(frame.convert("RGBA"))
-            frames[0].save(
-                buf,
-                "WEBP",
-                save_all=True,
-                append_images=frames[1:],
-                duration=durations,
-                loop=img.info.get("loop", 0) or 0,
-                quality=85,
-            )
-        else:
-            img = ImageOps.exif_transpose(img) or img
-            img.save(buf, "WEBP", quality=85, lossless=(img.mode == "RGBA"))
-        storage.save(key, buf.getvalue())
-        url = storage.url(key)
-    else:
-        storage.save(key, file.file.read())
-        url = storage.url(key)
-    return {"url": url, "type": "image" if is_image else "audio" if is_audio else "video"}
+    return store_media_upload(file)
 
 
 @settings_router.post("/settings/change-password")

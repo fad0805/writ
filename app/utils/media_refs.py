@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from app.models import (
     Episode,
     EpisodeDraft,
+    MediaAsset,
     Novel,
     Post,
     PostEdit,
@@ -148,6 +149,21 @@ def delete_media_urls_if_unreferenced(
         key = resolve_media_key(storage, url)
         if key and key not in protected:
             keys.add(key)
+
+    # 파일보다 먼저 dedupe 인덱스 행을 지워, 남은 행이 사라진 파일의 URL을
+    # 다시 돌려주는 일을 막는다. (업로드 쪽도 파일 존재를 한 번 더 확인한다.)
+    removed_assets = 0
+    for key in keys:
+        try:
+            removed_assets += s.query(MediaAsset).filter_by(storage_key=key).delete(synchronize_session=False)
+        except Exception:
+            logger.warning("Failed to delete media asset row %s", key, exc_info=True)
+    if removed_assets:
+        try:
+            s.commit()
+        except Exception:
+            s.rollback()
+            logger.warning("Failed to commit media asset row cleanup", exc_info=True)
 
     deleted = 0
     for key in keys:

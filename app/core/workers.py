@@ -25,6 +25,7 @@ from app.models import (
     Bookmark,
     Boost,
     Like,
+    MediaAsset,
     Notification,
     Novel,
     PendingDelivery,
@@ -421,18 +422,36 @@ def cleanup_orphan_media():
 
             now = time.time()
             deleted = 0
-            for key in storage.list_keys("media"):
-                if key.startswith("remote/"):
-                    continue
-                if key in used:
-                    continue
-                mtime = storage.mtime(key)
-                if mtime is not None and now - mtime > ORPHAN_MEDIA_MIN_AGE_DAYS * 24 * 3600:
+            deleted_keys: list[str] = []
+            # 미디어 업로드(media/)와 레거시 에피소드 오디오(episodes/audio/)를 함께 정리한다.
+            for prefix in ("media", "episodes/audio"):
+                for key in storage.list_keys(prefix):
+                    if key.startswith("media/remote/"):
+                        continue
+                    if key in used:
+                        continue
+                    mtime = storage.mtime(key)
+                    if mtime is not None and now - mtime > ORPHAN_MEDIA_MIN_AGE_DAYS * 24 * 3600:
+                        try:
+                            storage.delete(key)
+                            deleted_keys.append(key)
+                            deleted += 1
+                        except Exception:
+                            pass
+            # 파일과 함께 dedupe 인덱스 행도 제거하고, 파일이 이미 없는 stale 행도 청소한다.
+            with get_session() as s:
+                if deleted_keys:
+                    s.query(MediaAsset).filter(MediaAsset.storage_key.in_(deleted_keys)).delete(
+                        synchronize_session=False
+                    )
+                for (asset_id, key) in s.query(MediaAsset.id, MediaAsset.storage_key).all():
                     try:
-                        storage.delete(key)
-                        deleted += 1
+                        if not storage.exists(key):
+                            s.query(MediaAsset).filter_by(id=asset_id).delete(synchronize_session=False)
                     except Exception:
-                        pass
+                        continue
+                if deleted_keys:
+                    s.commit()
             if deleted:
                 logger.info("Cleaned %d orphaned media files", deleted)
         except Exception as e:

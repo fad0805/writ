@@ -852,6 +852,23 @@ class RemoteMedia(Base):
     expires_at = Column(DateTime(timezone=True), nullable=True)
 
 
+class MediaAsset(Base):
+    """Content-hash dedupe index for uploaded local media.
+
+    Rows are removed together with the stored file when nothing references it.
+    """
+    __tablename__ = "media_assets"
+
+    id = Column(Integer, primary_key=True)
+    sha256 = Column(String(64), unique=True, nullable=False, index=True)
+    storage_key = Column(String(512), nullable=False, index=True)
+    url = Column(String(512), nullable=False)
+    media_type = Column(String(16), default="image", nullable=False)
+    size = Column(Integer, default=0)
+    content_type = Column(String(128), default="")
+    created_at = Column(DateTime(timezone=True), default=now)
+
+
 class PendingDelivery(Base):
     __tablename__ = "pending_deliveries"
 
