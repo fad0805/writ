@@ -50,6 +50,7 @@ from app.models import (
 from app.utils.alias import actor_urls_include
 from app.utils.content_parser import _sanitize_html, process_post_content
 from app.utils.crypto import generate_keypair
+from app.utils.datetime import _parse_ap_datetime
 from app.utils.http import WRIT_USER_AGENT, validated_get
 from app.utils.post_edit import record_post_edit
 from app.utils.urls import parse_username_from_url
@@ -893,16 +894,21 @@ def _handle_flag(activity: dict) -> tuple[int, str]:
                     _username = f"{_pref}@{_domain}"
                     _pubkey = _d.get("publicKey", {}).get("publicKeyPem", "") if isinstance(_d.get("publicKey"), dict) else ""
                     _privkey = generate_keypair()[0]
+                    _published = _parse_ap_datetime(_d.get("published"))
                     with get_session() as _s:
                         _existing = _s.query(User).filter_by(remote_url=actor_url).first()
                         if _existing:
                             _existing.public_key = _pubkey or _existing.public_key
+                            if _published is not None:
+                                _existing.remote_created_at = _published
                             reporter = _existing
                         else:
                             _by = _s.query(User).filter_by(username=_username).first()
                             if _by:
                                 _by.remote_url = actor_url
                                 _by.public_key = _pubkey or _by.public_key
+                                if _published is not None:
+                                    _by.remote_created_at = _published
                                 reporter = _by
                             else:
                                 reporter = User(
@@ -913,6 +919,7 @@ def _handle_flag(activity: dict) -> tuple[int, str]:
                                     shared_inbox_url=_d.get("endpoints", {}).get("sharedInbox", "") if isinstance(_d.get("endpoints"), dict) else "",
                                     display_name=_d.get("name", _pref), summary=_d.get("summary", ""),
                                     profile_url=_d.get("url", actor_url),
+                                    remote_created_at=_published,
                                 )
                                 _s.add(reporter)
                         _s.flush()

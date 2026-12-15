@@ -9,6 +9,7 @@ from app.core.permissions import require_permission
 from app.db.database import get_session
 from app.models import Follow, Novel, Post, User
 from app.serializers import _user_json
+from app.utils.datetime import account_created_at
 
 router = APIRouter()
 
@@ -80,9 +81,10 @@ def api_admin_users(request: Request, location: str = Query("local"), status: st
             recent_post = s.query(Post).filter_by(author_id=u.id).order_by(Post.created_at.desc()).first()
             last_active = str(recent_post.created_at) if recent_post and recent_post.created_at else str(u.created_at) if u.created_at else ""
             email_domain = u.email.split("@")[-1] if "@" in (u.email or "") else ""
+            joined_at = account_created_at(u)
             result.append({
                 **_user_json(u),
-                "created_at": str(u.created_at) if u.created_at else "",
+                "created_at": str(joined_at) if joined_at else "",
                 "post_count": post_count,
                 "follower_count": follower_count,
                 "last_active": last_active,
@@ -110,9 +112,10 @@ def api_admin_user_detail(request: Request, user_id: int):
         last_active = str(recent_post.created_at) if recent_post and recent_post.created_at else str(u.created_at) if u.created_at else ""
         novels = s.query(Novel).filter_by(author_id=u.id).count()
         email_domain = u.email.split("@")[-1] if "@" in (u.email or "") else ""
+        joined_at = account_created_at(u)
         return {
             **_user_json(u),
-            "created_at": str(u.created_at) if u.created_at else "",
+            "created_at": str(joined_at) if joined_at else "",
             "post_count": post_count,
             "follower_count": follower_count,
             "following_count": following_count,

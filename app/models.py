@@ -88,6 +88,7 @@ class User(Base):
     moved_to = Column(String(512), default="")
 
     created_at = Column(DateTime(timezone=True), default=now)
+    remote_created_at = Column(DateTime(timezone=True), nullable=True)
     updated_at = Column(DateTime(timezone=True), default=now, onupdate=now)
     session_token = Column(String(64), default="")
 

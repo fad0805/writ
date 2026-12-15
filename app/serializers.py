@@ -6,7 +6,7 @@ from sqlalchemy import func
 
 from app.core.visibility import _can_view
 from app.models import Bookmark, Boost, Follow, Like, Post, User, Vote
-from app.utils.datetime import _fmt_dt
+from app.utils.datetime import _fmt_dt, account_created_at
 from app.utils.emoji import _emoji_index, emoji_keywords_in_text, pick_emoji_for_domain
 from app.utils.filter import _load_user_filters
 from app.utils.reactions import build_reactions_map, parse_reaction_key, reaction_key
@@ -412,6 +412,7 @@ def _user_json(u):
     return {
         "id": u.id,
         "username": _name,
+        "created_at": _fmt_dt(account_created_at(u)),
         "display_name": u.display_name or _name,
         "avatar": u.profile_image or "",
         "header": u.header_image or "",

@@ -137,6 +137,7 @@ async function formRequest<T>(path: string, data: Record<string, unknown>, timeo
 export interface User {
   id: number;
   username: string;
+  created_at?: string | null;
   display_name: string;
   avatar: string;
   header?: string;

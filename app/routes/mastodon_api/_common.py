@@ -17,6 +17,7 @@ from app.core.visibility import _can_view
 from app.models import Boost, Follow, Like, MastodonAccessToken, Post, User, UserBlock, UserMute, Vote, now
 from app.serializers import _post_reaction_emojis
 from app.utils.content_parser import _sanitize_html
+from app.utils.datetime import account_created_at
 from app.utils.emoji import _load_emojis
 from app.utils.reactions import reaction_key
 
@@ -213,7 +214,7 @@ def _account_json(user: User, db: SASession, viewer: User | None = None,
         "hide_collections": hide_collections,
         "suspended": bool(user.is_suspended),
         "limited": bool(user.is_limited),
-        "created_at": _ap_datetime(user.created_at),
+        "created_at": _ap_datetime(account_created_at(user)),
         "note": note_html,
         "url": user.profile_url or (user.remote_url if user.is_remote else f"{BASE_URL}/@{username}"),
         "avatar": _abs_url(str(user.profile_image)) or f"{BASE_URL}/default-avatar.png",

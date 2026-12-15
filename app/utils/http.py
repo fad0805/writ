@@ -1,4 +1,5 @@
 import ipaddress
+import json
 import logging
 import os
 import socket
@@ -137,6 +138,37 @@ def safe_fetch(url, timeout=10, max_size=5*1024*1024, headers=None):
             # 호출자가 resp.content/.text/.json()을 그대로 쓸 수 있게 캐시한다.
             resp._content = body
             return resp
+    except Exception:
+        return None
+    finally:
+        client.close()
+
+
+def safe_post_json(url, payload, timeout=10, max_size=1024 * 1024, headers=None):
+    """HTTP POST JSON with SSRF, redirect, federation, and response-size guards."""
+    if not validate_url(url):
+        return None
+    domain = urlparse(url).hostname or ""
+    if not federation_allowed(domain):
+        logger.info("Federation blocked for domain: %s", domain)
+        return None
+    client = httpx.Client(follow_redirects=True, timeout=timeout)
+    original_send = client.send
+
+    def _validated_send(request, **kwargs):
+        if validate_url(str(request.url)):
+            return original_send(request, **kwargs)
+        raise httpx.InvalidURL(f"Blocked redirect to {request.url}")
+
+    client.send = _validated_send
+    try:
+        with client.stream("POST", url, json=payload, headers=headers or {}) as resp:
+            if resp.status_code != 200:
+                return None
+            body = _read_limited_body(resp, max_size, str(resp.url))
+            if body is None:
+                return None
+            return json.loads(body)
     except Exception:
         return None
     finally:

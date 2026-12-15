@@ -1573,6 +1573,12 @@ body:has(.modal-overlay) {
   word-break: break-word;
   min-width: 0;
 }
+.profile-joined {
+  color: var(--text-muted);
+  font-size: 0.85em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .profile-summary {
   color: var(--text-secondary);
   margin-bottom: 15px;
@@ -4089,7 +4095,7 @@ a.remote-server-chip:hover {
   overflow: hidden;
 }
 .profile-info-relative .profile-bottom-actions {
-  margin-top: auto;
+  margin-top: 12px;
   align-self: flex-end;
   display: flex;
   gap: 6px;
@@ -5121,6 +5127,7 @@ a.remote-server-chip:hover {
 }
 .profile-action-btns {
   display: flex;
+  align-items: center;
   gap: 6px;
   flex-shrink: 0;
   margin-left: auto;

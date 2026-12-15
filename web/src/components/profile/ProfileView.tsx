@@ -44,6 +44,18 @@ interface ProfileResp {
 
 type ProfileUser = User & { custom_fields?: { name?: string; label?: string; value: string }[]; profile_hashtags?: string[] };
 
+function formatJoinedDate(value: string | null | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("ko-KR", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "Asia/Seoul",
+  });
+}
+
 export default function ProfileView({
   username,
   selectedPostId = null,
@@ -459,6 +471,11 @@ export default function ProfileView({
               </div>
             )}
             <div className="profile-bottom-actions">
+              {profile.created_at && (
+                <span className="profile-joined">
+                  가입일: <time dateTime={profile.created_at}>{formatJoinedDate(profile.created_at)}</time>
+                </span>
+              )}
               {!isMine && profileNote && !showNote && (
                 <span className="profile-note-text">{profileNote}</span>
               )}

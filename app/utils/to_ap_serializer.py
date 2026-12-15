@@ -10,6 +10,7 @@ from app.db.database import get_session
 from app.models import CustomEmoji, User
 from app.utils.alias import alias_to_actor_urls
 from app.utils.ap_context import WRIT_CONTEXT
+from app.utils.datetime import account_created_at
 from app.utils.emoji import _emoji_url
 
 
@@ -59,7 +60,7 @@ def to_ap_actor(user) -> dict:
             "owner": user.actor_uri(),
             "publicKeyPem": user.public_key,
         },
-        "published": _ap_datetime(user.created_at),
+        "published": _ap_datetime(account_created_at(user)),
         "discoverable": True,
         "manuallyApprovesFollowers": bool(user.is_locked),
     }

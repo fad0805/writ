@@ -22,7 +22,8 @@ from app.core.threads import spawn
 from app.db.database import get_session
 from app.models import User
 from app.utils.crypto import encrypt_key, generate_keypair, get_private_key, sign_string
-from app.utils.http import WRIT_USER_AGENT, safe_fetch, validated_get
+from app.utils.datetime import _parse_ap_datetime
+from app.utils.http import WRIT_USER_AGENT, safe_fetch, safe_post_json, validated_get
 from app.utils.urls import parse_username_from_url
 
 logger = logging.getLogger("writ.activitypub")
@@ -84,6 +85,36 @@ def _spawn_revalidation(actor_url: str, sign_as: User | None = None) -> None:
                 _revalidating.discard(actor_url)
 
     spawn(_run)
+
+
+def _looks_like_misskey(data: dict) -> bool:
+    """Misskey 계열 actor는 ActivityPub `published`를 보내지 않는 경우가 있다."""
+    if any(str(key).startswith("_misskey_") for key in data):
+        return True
+    return "isCat" in data or "vcard:Address" in data
+
+
+def _fetch_misskey_created_at(actor_url: str, username: str, timeout: int = 10):
+    """Misskey 호환 API에서 계정 생성 시각(`createdAt`)을 조회한다.
+
+    Misskey(및 일부 포크)는 actor JSON에 `published` 필드를 포함하지 않으므로,
+    같은 인스턴스의 공개 `/api/users/show`에서 실제 가입일을 가져온다.
+    """
+    if not actor_url or not username:
+        return None
+    parsed = urlparse(actor_url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return None
+    api_url = f"{parsed.scheme}://{parsed.netloc}/api/users/show"
+    body = safe_post_json(
+        api_url,
+        {"username": username},
+        timeout=timeout,
+        headers={"User-Agent": WRIT_USER_AGENT, "Accept": "application/json"},
+    )
+    if not isinstance(body, dict):
+        return None
+    return _parse_ap_datetime(body.get("createdAt") or body.get("created_at"))
 
 
 def _extract_custom_fields(attachment: list) -> list:
@@ -323,6 +354,10 @@ def _resolve_actor(actor_url: str, force_refresh: bool = False, sign_as: User | 
     if "publicKey" in data:
         public_key_pem = data["publicKey"].get("publicKeyPem", "")
 
+    remote_created_at = _parse_ap_datetime(data.get("published"))
+    if remote_created_at is None and _looks_like_misskey(data):
+        remote_created_at = _fetch_misskey_created_at(canonical_url, preferred_username, timeout=timeout)
+
     # Download images BEFORE opening DB session to avoid holding connections during network I/O
     _dl_avatar = ""
     _dl_header = ""
@@ -358,6 +393,8 @@ def _resolve_actor(actor_url: str, force_refresh: bool = False, sign_as: User | 
             existing.custom_fields = _extract_custom_fields(data.get("attachment", []))
             existing.remote_followers_count = _dl_followers
             existing.remote_following_count = _dl_following
+            if remote_created_at is not None:
+                existing.remote_created_at = remote_created_at
             session.commit()
             if not lightweight and data.get("tag"):
                 spawn(_process_emoji_tags, data.get("tag", []))
@@ -380,6 +417,8 @@ def _resolve_actor(actor_url: str, force_refresh: bool = False, sign_as: User | 
                 by_username.custom_fields = _extract_custom_fields(data.get("attachment", []))
                 by_username.remote_followers_count = _dl_followers
                 by_username.remote_following_count = _dl_following
+                if remote_created_at is not None:
+                    by_username.remote_created_at = remote_created_at
                 session.commit()
                 if not lightweight:
                     if data.get("tag"):
@@ -405,6 +444,7 @@ def _resolve_actor(actor_url: str, force_refresh: bool = False, sign_as: User | 
                 public_key=public_key_pem or pub,
                 is_remote=True,
                 remote_url=canonical_url,
+                remote_created_at=remote_created_at,
                 profile_url=data.get("url", ""),
                 inbox_url=data.get("inbox", ""),
                 shared_inbox_url=data.get("endpoints", {}).get("sharedInbox", ""),
