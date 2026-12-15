@@ -40,13 +40,36 @@ _post_create_executor = BoundedThreadPoolExecutor(
     thread_name_prefix="post-create",
 )
 
+# 작성 후 알림/타임라인 브로드캐스트 같은 로컬 후속 작업용 executor.
+# 작성 요청 executor와 분리해 후속 작업이 게시 응답을 막지 않게 한다.
+_post_followup_executor = BoundedThreadPoolExecutor(
+    max_workers=max(4, min(8, (os.cpu_count() or 1) + 1)),
+    queue_size=500,
+    thread_name_prefix="post-followup",
+)
+
+# 멘션 해석/연합 전송은 리모트 서버 응답을 기다리는 네트워크 I/O가 길 수 있어
+# 별도 executor로 격리한다. 리모트 지연이 게시 요청/로컬 후속 작업을 막지 않는다.
+_post_federation_executor = BoundedThreadPoolExecutor(
+    max_workers=2,
+    queue_size=500,
+    thread_name_prefix="post-federation",
+)
+
 
 def _submit_post_followup(fn, *args, **kwargs):
-    """작성 완료 후 작업은 글이 이미 저장됐으므로 큐가 찼으면 드롭한다."""
+    """작성 완료 후 로컬 작업은 글이 이미 저장됐으므로 큐가 찼으면 드롭한다."""
     try:
-        _post_create_executor.submit(fn, *args, **kwargs)
+        _post_followup_executor.submit(fn, *args, **kwargs)
     except BacklogFull:
-        logger.warning("Post-create backlog full, dropping follow-up %s", getattr(fn, "__name__", fn))
+        logger.warning("Post-followup backlog full, dropping %s", getattr(fn, "__name__", fn))
+
+
+def _submit_federation_followup(fn, *args, **kwargs):
+    try:
+        _post_federation_executor.submit(fn, *args, **kwargs)
+    except BacklogFull:
+        logger.warning("Post-federation backlog full, dropping %s", getattr(fn, "__name__", fn))
 
 
 def _validate_media_url(url: str) -> bool:
@@ -89,7 +112,7 @@ async def api_create_post(
             poll_options, poll_expires_in, link_preview,
         )
     except BacklogFull:
-        raise HTTPException(status_code=503, detail="Server busy")
+        raise HTTPException(status_code=503, detail="Server busy") from None
 
 
 def _do_create_post(
@@ -214,26 +237,6 @@ def _do_create_post(
 
         def _create_notifications_and_broadcast():
             try:
-                if pending_quote_url:
-                    try:
-                        with get_session() as _qs:
-                            _signer = _qs.query(User).get(user_id)
-                        if not _signer:
-                            return
-                        data = _ap_fetch(pending_quote_url, _signer)
-                        if data:
-                            obj = data.get("object", data)
-                            if obj.get("type") in ("Note", "Article"):
-                                result = _fetch_and_save_ap_object(obj, _signer)
-                                if result:
-                                    with get_session() as uqs:
-                                        uqs.query(Post).filter_by(id=post.id).update({
-                                            "quote_of_ap_id": result.ap_id, "quote_of_id": result.id
-                                        })
-                                        uqs.commit()
-                    except Exception:
-                        pass
-
                 with get_session() as ns:
                     mentioned_notified = set()
                     for mu_id in mentioned_ids:
@@ -267,6 +270,24 @@ def _do_create_post(
 
         def _resolve_remote_mentions_and_federate():
             try:
+                if pending_quote_url:
+                    try:
+                        with get_session() as _qs:
+                            _signer = _qs.query(User).get(user_id)
+                        if _signer:
+                            data = _ap_fetch(pending_quote_url, _signer)
+                            if data:
+                                obj = data.get("object", data)
+                                if obj.get("type") in ("Note", "Article"):
+                                    result = _fetch_and_save_ap_object(obj, _signer)
+                                    if result:
+                                        with get_session() as uqs:
+                                            uqs.query(Post).filter_by(id=post.id).update({
+                                                "quote_of_ap_id": result.ap_id, "quote_of_id": result.id
+                                            })
+                                            uqs.commit()
+                    except Exception:
+                        pass
                 full_ids = resolve_handles_to_ids(mentioned_handles)
                 if full_ids != mentioned_ids:
                     with get_session() as s:
@@ -276,7 +297,7 @@ def _do_create_post(
                 logger.error("Failed to resolve remote mentions: %s", e)
             _broadcast_federation(user_id, post.id, visibility, content)
 
-        _submit_post_followup(_resolve_remote_mentions_and_federate)
+        _submit_federation_followup(_resolve_remote_mentions_and_federate)
 
         try:
             broadcast("new_post", {"post_id": post.id, "author_id": user_id})
@@ -284,7 +305,16 @@ def _do_create_post(
             logger.error("Failed to broadcast new_post event: %s", e, exc_info=True)
 
         json_started = time.perf_counter()
-        pj = _post_json(post, s, _author)
+        # 새 글 작성 직후에는 좋아요/부스트/북마크/리액션/카운트가 모두 비어 있고
+        # 인용 글도 아직 연결 전인 경우가 대부분이라, 불필요한 조회 쿼리를 생략한다.
+        if quote_of_id is None and quote_of_ap_id == "":
+            pj = _post_json(
+                post, s, _author,
+                _liked_ids=set(), _boosted_ids=set(), _bookmarked_ids=set(),
+                _counts_map={post.id: {}}, _reactions_map={post.id: {}},
+            )
+        else:
+            pj = _post_json(post, s, _author)
         _json_elapsed = time.perf_counter() - json_started
         if _json_elapsed > 1.0:
             logger.warning(

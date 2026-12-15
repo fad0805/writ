@@ -25,7 +25,11 @@ from app.middleware import CSRFProtectionMiddleware, LogRequestsMiddleware
 from app.routes.admin import router as admin_router
 from app.routes.ap import router as ap_router
 from app.routes.api import router as api_router
-from app.routes.api._post_create import _post_create_executor
+from app.routes.api._post_create import (
+    _post_create_executor,
+    _post_federation_executor,
+    _post_followup_executor,
+)
 from app.routes.mastodon_api import MastodonAPIError, oauth_router
 from app.routes.mastodon_api import router as mastodon_api_router
 from app.routes.nodeinfo import router as nodeinfo_router
@@ -64,6 +68,8 @@ async def lifespan(app: FastAPI):
     yield
     # 대기열에 남은 작업을 취소해 종료/리로드 지연을 줄인다 (실행 중 작업은 그대로 마무리)
     _post_create_executor.shutdown(wait=False, cancel_futures=True)
+    _post_followup_executor.shutdown(wait=False, cancel_futures=True)
+    _post_federation_executor.shutdown(wait=False, cancel_futures=True)
     _inbox_executor.shutdown(wait=False, cancel_futures=True)
 
 
