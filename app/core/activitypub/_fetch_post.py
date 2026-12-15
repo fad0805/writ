@@ -319,6 +319,8 @@ def _fetch_remote_post(url: str, signer: User, session, _depth=0, refresh_existi
 
     has_mention_tag = False
     mentioned_ids = []
+    mentioned_hrefs = []
+    mentioned_handles = []
     hashtag_list = []
     for t in tags:
         if not isinstance(t, dict):
@@ -329,15 +331,10 @@ def _fetch_remote_post(url: str, signer: User, session, _depth=0, refresh_existi
         if is_mention_type or is_double_at:
             has_mention_tag = True
             actor_href = t.get("href", "")
-            if not actor_href:
-                continue
-            try:
-                _resolve_actor(actor_href)
-                mentioned_user = session.query(User).filter_by(remote_url=actor_href).first()
-                if mentioned_user:
-                    mentioned_ids.append(mentioned_user.id)
-            except Exception as e:
-                logger.error("[FETCH-POST] Failed to resolve mentioned actor=%s: %s", actor_href, e, exc_info=True)
+            if actor_href:
+                mentioned_hrefs.append(actor_href)
+            elif name_val.strip():
+                mentioned_handles.append(name_val.strip())
         elif t.get('type') == "Hashtag":
             tag_name = (t.get("name", "") or "").lstrip("#").strip().lower()
             if tag_name:
@@ -346,6 +343,17 @@ def _fetch_remote_post(url: str, signer: User, session, _depth=0, refresh_existi
                     hashtag_list.append(existing_tag)
                 else:
                     hashtag_list.append(Tag(name=tag_name))
+    if mentioned_hrefs or mentioned_handles:
+        from app.db.mention_resolver import (
+            resolve_actor_hrefs_to_ids,
+            resolve_handles_to_ids,
+        )
+        try:
+            mentioned_ids.extend(resolve_actor_hrefs_to_ids(mentioned_hrefs))
+            if mentioned_handles:
+                mentioned_ids.extend(resolve_handles_to_ids(mentioned_handles))
+        except Exception as e:
+            logger.error("[FETCH-POST] Failed to resolve mentioned actors=%s handles=%s: %s", mentioned_hrefs, mentioned_handles, e, exc_info=True)
     mentioned_ids = list(set(mentioned_ids))
 
     if pub_set & set(to):

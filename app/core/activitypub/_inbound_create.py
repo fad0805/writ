@@ -209,6 +209,7 @@ def _handle_create(activity: dict) -> tuple[int, str]:
 
             # Parse mentions ONLY from AP tag array (No regex body parsing)
             mentioned_hrefs = set()
+            mention_tag_hrefs = set()
             mentioned_names = set()
             _actor_domain = urlparse(str(actor.remote_url)).hostname if actor.remote_url else ""
 
@@ -217,7 +218,9 @@ def _handle_create(activity: dict) -> tuple[int, str]:
                     href = tag.get("href", "")
                     name = tag.get("name", "")
                     if href:
-                        mentioned_hrefs.add(href.rstrip("/"))
+                        _href_clean = href.rstrip("/")
+                        mentioned_hrefs.add(_href_clean)
+                        mention_tag_hrefs.add(_href_clean)
                     if name and name.startswith("@"):
                         mentioned_names.add(name.lstrip("@"))
                 if isinstance(tag, dict) and tag.get("type") == "Hashtag":
@@ -233,6 +236,8 @@ def _handle_create(activity: dict) -> tuple[int, str]:
             logger.debug("[_handle_create MENTION DEBUG] mentioned_hrefs=%s mentioned_names=%s", mentioned_hrefs, mentioned_names)
 
             _seen_ids = set()
+            _matched_hrefs = set()
+            _matched_names = set()
             if mentioned_hrefs:
                 for _href in mentioned_hrefs:
                     _matched = False
@@ -248,55 +253,84 @@ def _handle_create(activity: dict) -> tuple[int, str]:
                             u = session.query(User).filter(
                                 User.username == _uname, User.is_remote == False,
                             ).first()
-                            if u and u.id not in _seen_ids:
+                            if u:
+                                _matched = True
+                                _matched_hrefs.add(_href)
+                                if u.id not in _seen_ids:
+                                    mentioned_ids.append(u.id)
+                                    _seen_ids.add(u.id)
+                                    logger.debug("[_handle_create MENTION] LOCAL MATCH: href=%s -> uid=%s username=%s", _href, u.id, u.username)
+                    if not _matched:
+                        u = session.query(User).filter(
+                            User.remote_url.in_([_href, f"{_href}/"])
+                        ).first()
+                        if u:
+                            _matched = True
+                            _matched_hrefs.add(_href)
+                            if u.id not in _seen_ids:
                                 mentioned_ids.append(u.id)
                                 _seen_ids.add(u.id)
-                                logger.debug("[_handle_create MENTION] LOCAL MATCH: href=%s -> uid=%s username=%s", _href, u.id, u.username)
-                                _matched = True
-                    if not _matched:
-                        u = session.query(User).filter(User.remote_url == _href).first()
-                        if u and u.id not in _seen_ids:
-                            mentioned_ids.append(u.id)
-                            _seen_ids.add(u.id)
-                            logger.debug("[_handle_create MENTION] REMOTE MATCH: href=%s -> uid=%s username=%s", _href, u.id, u.username)
+                                logger.debug("[_handle_create MENTION] REMOTE MATCH: href=%s -> uid=%s username=%s", _href, u.id, u.username)
                         elif not u:
                             logger.debug("[_handle_create MENTION] NO MATCH: href=%s", _href)
             if mentioned_names:
                 for _name in mentioned_names:
                     if '@' in _name:
                         _lp, _dom = _name.split('@', 1)
+                        _name_matched = False
                         u = session.query(User).filter(
                             User.username == _lp, User.is_remote == True,
                         ).first()
-                        if u and u.id not in _seen_ids and u.remote_url:
+                        if u and u.remote_url:
                             _p = urlparse(u.remote_url)
                             if _p.hostname and _p.hostname.lower() == _dom.lower():
-                                mentioned_ids.append(u.id)
-                                _seen_ids.add(u.id)
-                                continue
-                        candidates = session.query(User).filter(
-                            username_prefix_like(User.username, f"{_lp}@"),
-                            User.is_remote == True,
-                        ).all()
-                        for _c in candidates:
-                            if _c.id in _seen_ids:
-                                continue
-                            if _c.remote_url:
-                                _p = urlparse(_c.remote_url)
-                                if _p.hostname and _p.hostname.lower() == _dom.lower():
-                                    mentioned_ids.append(_c.id)
-                                    _seen_ids.add(_c.id)
-                                    break
+                                _name_matched = True
+                                if u.id not in _seen_ids:
+                                    mentioned_ids.append(u.id)
+                                    _seen_ids.add(u.id)
+                        if not _name_matched:
+                            candidates = session.query(User).filter(
+                                username_prefix_like(User.username, f"{_lp}@"),
+                                User.is_remote == True,
+                            ).all()
+                            for _c in candidates:
+                                if _c.remote_url:
+                                    _p = urlparse(_c.remote_url)
+                                    if _p.hostname and _p.hostname.lower() == _dom.lower():
+                                        _name_matched = True
+                                        if _c.id not in _seen_ids:
+                                            mentioned_ids.append(_c.id)
+                                            _seen_ids.add(_c.id)
+                                        break
+                        if _name_matched:
+                            _matched_names.add(_name)
                     else:
                         if _actor_domain:
                             u = session.query(User).filter(
                                 User.username == _name, User.is_remote == True,
                                 User.remote_url.contains(_actor_domain)
                             ).first()
-                            if u and u.id not in _seen_ids:
-                                mentioned_ids.append(u.id)
-                                _seen_ids.add(u.id)
+                            if u:
+                                _matched_names.add(_name)
+                                if u.id not in _seen_ids:
+                                    mentioned_ids.append(u.id)
+                                    _seen_ids.add(u.id)
 
+            _unresolved_mention_hrefs = [
+                h for h in mention_tag_hrefs if h not in _matched_hrefs
+            ]
+            for _h in mentioned_hrefs:
+                if _h in mention_tag_hrefs or _h in _matched_hrefs or _h in public_uris:
+                    continue
+                _p = urlparse(_h)
+                _path = (_p.path or "").rstrip("/")
+                if _path.endswith(("/followers", "/following")):
+                    continue
+                if re.match(r"^/(?:@|users/|u/|profile/)", _path, re.IGNORECASE):
+                    _unresolved_mention_hrefs.append(_h)
+            _unresolved_mention_handles = [
+                n for n in mentioned_names if n not in _matched_names
+            ]
             logger.debug("[_handle_create MENTION RESULT] mentioned_ids=%s (from hrefs=%s, names=%s)", mentioned_ids, mentioned_hrefs, mentioned_names)
             actor_domain = urlparse(str(actor.remote_url)).hostname if actor.remote_url else ""
             if actor_domain:
@@ -308,6 +342,30 @@ def _handle_create(activity: dict) -> tuple[int, str]:
             visibility = "home"
 
         # ===== PHASE 2: NETWORK I/O (no DB session held) =====
+
+        # 서버에 아직 없는 멘션 대상(리모트 액터)을 해석해 DB에 들인다.
+        if _unresolved_mention_hrefs or _unresolved_mention_handles:
+            from app.db.mention_resolver import (
+                resolve_actor_hrefs_to_ids,
+                resolve_handles_to_ids,
+            )
+            _handles_to_resolve = []
+            for _n in _unresolved_mention_handles:
+                if "@" in _n:
+                    _handles_to_resolve.append(f"@{_n}")
+                elif _actor_domain:
+                    _handles_to_resolve.append(f"@{_n}@{_actor_domain}")
+            try:
+                _resolved_ids = resolve_actor_hrefs_to_ids(_unresolved_mention_hrefs)
+                if _handles_to_resolve:
+                    _resolved_ids.extend(resolve_handles_to_ids(_handles_to_resolve))
+                for _uid in _resolved_ids:
+                    if _uid not in _seen_ids:
+                        mentioned_ids.append(_uid)
+                        _seen_ids.add(_uid)
+                logger.debug("[_handle_create MENTION RESOLVED] ids=%s (hrefs=%s, names=%s)", _resolved_ids, _unresolved_mention_hrefs, _unresolved_mention_handles)
+            except Exception as e:
+                logger.warning("[_handle_create] failed to resolve mentioned actors: %s", e, exc_info=True)
 
         # Fetch remote reply if not found locally
         if in_reply_to and not reply_to_post_id:

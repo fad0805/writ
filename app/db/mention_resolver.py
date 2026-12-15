@@ -8,7 +8,8 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.config.settings import BASE_URL
-from app.core.activitypub import _get_instance_actor, _resolve_actor
+from app.core.activitypub._actor_resolver import _resolve_actor
+from app.core.activitypub._utils import _get_instance_actor
 from app.db.database import get_session, username_prefix_like
 from app.models import AllowedServer, FederationBlock, ServerSetting, User
 from app.utils.http import safe_fetch
@@ -80,6 +81,106 @@ def _webfinger_actor_url(clean: str, domain: str) -> str | None:
     return None
 
 
+def _get_signer(target: str = "") -> User | None:
+    try:
+        with get_session() as _as:
+            return _get_instance_actor(_as)
+    except Exception as e:
+        logger.debug("Failed to get instance actor for %s: %s", target, e)
+        return None
+
+
+def _resolve_remote_actor_url(href: str, session: Session | None = None) -> User | None:
+    """Actor URL(href)을 해석해 리모트 유저를 DB에 저장하고 반환한다."""
+    raw = (href or "").strip()
+    if not raw.startswith(("http://", "https://")):
+        return None
+    key = "url:" + raw.rstrip("/")
+    cached = _cache_get(key)
+    if cached is not _MISS:
+        if cached is None:
+            return None
+        with get_session() as s:
+            user = s.query(User).get(cached)
+            if user:
+                return user
+
+    parsed = urlparse(raw)
+    domain = (parsed.hostname or "").lower()
+    if not domain or not _federation_allowed(domain, session):
+        _cache_set(key, None)
+        return None
+
+    signer = _get_signer(raw)
+    try:
+        resolved = _resolve_actor(raw, lightweight=True, timeout=_RESOLVE_TIMEOUT, sign_as=signer)
+    except Exception as e:
+        logger.debug("Failed to resolve remote actor url %s: %s", href, e)
+        resolved = None
+    if resolved:
+        _cache_set(key, resolved.id)  # type: ignore[arg-type]
+        return resolved
+    _cache_set(key, None)
+    return None
+
+
+def resolve_actor_hrefs_to_ids(hrefs: list[str], resolve_remote: bool = True) -> list[int]:
+    """액터 URL(href) 리스트를 받아 DB User.id 리스트로 변환한다.
+
+    DB에 없는 리모트 액터는 네트워크로 해석해 서버에 들인다.
+    resolve_remote=False면 기존 DB/로컬 매칭만 수행한다.
+    """
+    if not hrefs:
+        return []
+
+    user_ids: list[int] = []
+    unresolved: list[str] = []
+    parsed_base = urlparse(BASE_URL)
+    own_netloc = (parsed_base.netloc or "").lower()
+    own_host = (parsed_base.hostname or "").lower()
+
+    with get_session() as s:
+        for href in hrefs:
+            raw = (href or "").strip()
+            if not raw:
+                continue
+            normalized = raw.rstrip("/")
+            u = s.query(User).filter(
+                or_(User.remote_url == raw, User.remote_url == normalized)
+            ).first()
+            if u:
+                user_ids.append(u.id)
+                continue
+
+            parsed = urlparse(raw)
+            host = (parsed.hostname or "").lower()
+            netloc = (parsed.netloc or "").lower()
+            if (host and host == own_host) or (netloc and netloc == own_netloc):
+                path = (parsed.path or "").rstrip("/")
+                uname = None
+                for prefix in ("/users/", "/@"):
+                    if path.startswith(prefix):
+                        uname = path[len(prefix):].split("/")[0].split("@")[0]
+                        break
+                if uname:
+                    lu = s.query(User).filter(
+                        User.username == uname,
+                        User.is_remote == False,
+                    ).first()
+                    if lu:
+                        user_ids.append(lu.id)
+                        continue
+            unresolved.append(raw)
+
+    if resolve_remote:
+        for raw in unresolved:
+            user = _resolve_remote_actor_url(raw)
+            if user:
+                user_ids.append(user.id)
+
+    return list(set(user_ids))
+
+
 def _resolve_remote_user(handle: str, session: Session | None = None) -> User | None:
     """WebFinger + Actor resolution로 리모트 유저를 DB에 저장하고 반환.
 
@@ -106,12 +207,7 @@ def _resolve_remote_user(handle: str, session: Session | None = None) -> User | 
 
     # Mastodon 등 authorized-fetch 인스턴스는 서명 없는 actor 요청을 401로 거부하므로
     # 인스턴스 액터로 서명한 요청을 사용한다.
-    signer = None
-    try:
-        with get_session() as _as:
-            signer = _get_instance_actor(_as)
-    except Exception as e:
-        logger.debug("Failed to get instance actor for %s: %s", handle, e)
+    signer = _get_signer(handle)
 
     resolved = None
     try:
