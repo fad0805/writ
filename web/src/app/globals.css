@@ -4420,6 +4420,8 @@ a.remote-server-chip:hover {
   .profile-header { border-radius: 0; }
   .profile-info { margin-left: 12px; margin-right: 12px; padding-right: 0; }
   .profile-info-relative { overflow: hidden; }
+  .profile-info-relative .profile-bottom-actions { flex-wrap: wrap; }
+  .profile-info-relative .profile-action-btns { width: 100%; margin-left: 0; justify-content: flex-end; }
   .main-content.main-content-padded { padding-left: 12px; padding-right: 12px; }
   .admin-tabs {
     flex-wrap: nowrap;
