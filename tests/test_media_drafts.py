@@ -6,13 +6,28 @@ import os
 import time
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from PIL import Image
 
 from app.core import workers as workers_module
 from app.db.database import get_session
 from app.models import Episode, EpisodeDraft, MediaAsset, User
 from app.utils.media_refs import collect_referenced_media_keys
-from app.utils.storage import get_storage
+from app.utils.storage import LocalStorage
+
+
+@pytest.fixture(autouse=True)
+def isolated_storage(tmp_path, monkeypatch):
+    """테스트가 실제 uploads/ 디렉터리의 파일을 지우지 않도록 격리한다."""
+    import app.core.workers as workers_mod
+    import app.utils.media_refs as media_refs_mod
+    import app.utils.media_store as media_store_mod
+
+    storage = LocalStorage(base_dir=str(tmp_path / "uploads"), url_prefix="/uploads")
+    monkeypatch.setattr(media_store_mod, "get_storage", lambda: storage)
+    monkeypatch.setattr(media_refs_mod, "get_storage", lambda: storage)
+    monkeypatch.setattr(workers_mod, "get_storage", lambda: storage)
+    return storage
 
 
 def _png_bytes(color):
@@ -71,10 +86,10 @@ def test_media_upload_deduplicates_same_bytes(client, auth_cookie):
         assert s.query(MediaAsset).count() == 2
 
 
-def test_media_upload_reuses_hash_after_missing_file(client, auth_cookie):
+def test_media_upload_reuses_hash_after_missing_file(client, auth_cookie, isolated_storage):
     _user, cookie = auth_cookie("alice")
     image = _png_bytes("green")
-    storage = get_storage()
+    storage = isolated_storage
 
     first = _upload(client, cookie, "a.png", image, "image/png").json()
     key = storage.key_from_url(first["url"])
@@ -146,7 +161,7 @@ def test_text_draft_preserves_audio(client, auth_cookie):
     assert draft["image_urls"] == []
 
 
-def test_live_draft_media_is_referenced_and_protected(client, auth_cookie):
+def test_live_draft_media_is_referenced_and_protected(client, auth_cookie, isolated_storage):
     _user, cookie = auth_cookie("alice")
     novel_id = _create_series(client, cookie)
     image_url = _upload(client, cookie, "p1.png", _png_bytes("purple"), "image/png").json()["url"]
@@ -161,7 +176,7 @@ def test_live_draft_media_is_referenced_and_protected(client, auth_cookie):
         audio_url=audio_url,
     )
 
-    storage = get_storage()
+    storage = isolated_storage
     with get_session() as s:
         used = collect_referenced_media_keys(s, storage)
     assert storage.key_from_url(image_url) in used
@@ -173,13 +188,13 @@ def test_live_draft_media_is_referenced_and_protected(client, auth_cookie):
     assert storage.exists(storage.key_from_url(audio_url))
 
 
-def test_delete_draft_removes_media_and_asset_rows(client, auth_cookie, monkeypatch):
+def test_delete_draft_removes_media_and_asset_rows(client, auth_cookie, monkeypatch, isolated_storage):
     _sync_spawn(monkeypatch)
     _user, cookie = auth_cookie("alice")
     novel_id = _create_series(client, cookie)
     image_url = _upload(client, cookie, "p1.png", _png_bytes("orange"), "image/png").json()["url"]
     audio_url = _upload(client, cookie, "bgm.mp3", b"delete-me-audio", "audio/mpeg").json()["url"]
-    storage = get_storage()
+    storage = isolated_storage
 
     draft_id = _save_draft(
         client,
@@ -198,13 +213,13 @@ def test_delete_draft_removes_media_and_asset_rows(client, auth_cookie, monkeypa
         assert s.query(MediaAsset).count() == 0
 
 
-def test_deleting_draft_keeps_media_shared_with_episode(client, auth_cookie, monkeypatch):
+def test_deleting_draft_keeps_media_shared_with_episode(client, auth_cookie, monkeypatch, isolated_storage):
     _sync_spawn(monkeypatch)
     _user, cookie = auth_cookie("alice")
     novel_id = _create_series(client, cookie)
     image_url = _upload(client, cookie, "p1.png", _png_bytes("cyan"), "image/png").json()["url"]
     audio_url = _upload(client, cookie, "bgm.mp3", b"shared-audio", "audio/mpeg").json()["url"]
-    storage = get_storage()
+    storage = isolated_storage
 
     r = client.post(
         f"/api/series/{novel_id}/episodes/new",
@@ -242,11 +257,11 @@ def test_deleting_draft_keeps_media_shared_with_episode(client, auth_cookie, mon
         assert s.query(MediaAsset).count() == 2
 
 
-def test_evicted_draft_cleans_its_media(client, auth_cookie, monkeypatch):
+def test_evicted_draft_cleans_its_media(client, auth_cookie, monkeypatch, isolated_storage):
     _sync_spawn(monkeypatch)
     _user, cookie = auth_cookie("alice")
     novel_id = _create_series(client, cookie)
-    storage = get_storage()
+    storage = isolated_storage
     base = datetime.now(UTC) - timedelta(days=10)
     with get_session() as s:
         user = s.query(User).filter_by(username="alice").one()
@@ -270,11 +285,11 @@ def test_evicted_draft_cleans_its_media(client, auth_cookie, monkeypatch):
         assert s.query(EpisodeDraft).count() == 5
 
 
-def test_episode_edit_audio_url_replaces_and_cleans_old(client, auth_cookie, monkeypatch):
+def test_episode_edit_audio_url_replaces_and_cleans_old(client, auth_cookie, monkeypatch, isolated_storage):
     _sync_spawn(monkeypatch)
     _user, cookie = auth_cookie("alice")
     novel_id = _create_series(client, cookie)
-    storage = get_storage()
+    storage = isolated_storage
     first_audio = _upload(client, cookie, "one.mp3", b"first-audio", "audio/mpeg").json()["url"]
     second_audio = _upload(client, cookie, "two.mp3", b"second-audio", "audio/mpeg").json()["url"]
 
@@ -308,9 +323,9 @@ def test_episode_edit_audio_url_replaces_and_cleans_old(client, auth_cookie, mon
     assert not storage.exists(storage.key_from_url(second_audio))
 
 
-def test_orphan_cleanup_scans_legacy_episode_audio(client, auth_cookie):
+def test_orphan_cleanup_scans_legacy_episode_audio(client, auth_cookie, isolated_storage):
     _user, cookie = auth_cookie("alice")
-    storage = get_storage()
+    storage = isolated_storage
     legacy_key = "episodes/audio/legacy-orphan.mp3"
     kept_key = "episodes/audio/legacy-kept.mp3"
     storage.save(legacy_key, b"legacy-orphan")

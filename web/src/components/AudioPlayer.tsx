@@ -8,6 +8,14 @@ export default function AudioPlayer({ src, className }: { src: string; className
   const [current, setCurrent] = useState(0);
   const [duration, setDuration] = useState(0);
   const [seeking, setSeeking] = useState(false);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    setError(false);
+    setPlaying(false);
+    setCurrent(0);
+    setDuration(0);
+  }, [src]);
 
   useEffect(() => {
     const a = audioRef.current;
@@ -24,7 +32,11 @@ export default function AudioPlayer({ src, className }: { src: string; className
   const toggle = useCallback(() => {
     const a = audioRef.current;
     if (!a) return;
-    if (a.paused) { a.play(); setPlaying(true); } else { a.pause(); setPlaying(false); }
+    if (a.paused) {
+      setPlaying(true);
+      const p = a.play();
+      if (p) p.catch(() => { setPlaying(false); setError(true); });
+    } else { a.pause(); setPlaying(false); }
   }, []);
 
   const onSeek = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -44,15 +56,15 @@ export default function AudioPlayer({ src, className }: { src: string; className
 
   return (
     <div className={`audio-player${className ? ` ${className}` : ""}`}>
-      <audio ref={audioRef} src={src} preload="metadata" />
-      <button className="ap-play" onClick={toggle} type="button" aria-label={playing ? "Pause" : "Play"}>
+      <audio ref={audioRef} src={src} preload="metadata" onError={() => { setError(true); setPlaying(false); }} />
+      <button className="ap-play" onClick={toggle} type="button" disabled={error} title={error ? "오디오를 불러올 수 없습니다." : undefined} aria-label={playing ? "Pause" : "Play"}>
         {playing ? (
           <FaPause size={20} />
         ) : (
           <FaPlay size={20} />
         )}
       </button>
-      <span className="ap-time">{fmt(current)}</span>
+      <span className="ap-time">{error ? "재생 불가" : fmt(current)}</span>
       <input
         className="ap-seek"
         type="range"
