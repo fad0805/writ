@@ -77,6 +77,15 @@ def collect_referenced_media_keys(s: Session, storage: StorageBackend) -> set[st
         if header_image:
             urls.add(header_image)
 
+    for (images,) in s.query(EpisodeDraft.image_urls).filter(EpisodeDraft.image_urls.isnot(None)).all():
+        for url in images or []:
+            if isinstance(url, str) and url:
+                urls.add(url)
+
+    for (audio_url,) in s.query(EpisodeDraft.audio_url).filter(EpisodeDraft.audio_url != "").all():
+        if audio_url:
+            urls.add(audio_url)
+
     content_sources = (
         s.query(Post.content).filter(Post.is_deleted.is_(False)).all(),
         s.query(PostEdit.content).join(Post, PostEdit.post_id == Post.id).filter(Post.is_deleted.is_(False)).all(),

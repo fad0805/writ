@@ -1,10 +1,8 @@
 """Episode, draft, and announce-post endpoints extracted from _series.py."""
 import json
 import logging
-import os
 import secrets
 from datetime import UTC, datetime
-from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy import desc, func
@@ -33,9 +31,9 @@ from app.utils.datetime import _fmt_dt
 from app.utils.log import log_admin_action
 from app.utils.media_refs import content_media_urls, delete_media_urls_if_unreferenced, episode_media_urls
 from app.utils.post import _sync_post_tags
-from app.utils.storage import get_storage
+from app.utils.media_store import store_media_upload
 from app.utils.to_ap_serializer import to_ap_note
-from app.utils.upload import MAX_AUDIO_SIZE, _validate_upload
+from app.utils.upload import MAX_AUDIO_SIZE
 
 logger = logging.getLogger("writ.api.episodes")
 
@@ -71,7 +69,7 @@ def api_create_episode(request: Request, novel_id: int, title: str = Form(...), 
                        is_published: bool = Form(True), page_mode: bool = Form(False),
                        view_mode: str = Form("text"), comic_view_mode: str = Form("paged"),
                        image_urls: str = Form("[]"), reading_direction: str = Form("ltr"),
-                       audio: UploadFile = File(None)):
+                       audio: UploadFile = File(None), audio_url: str = Form("")):
     user = require_active_auth(request)
     if getattr(user, 'is_deceased', False):
         raise HTTPException(status_code=403, detail="고인 계정은 에피소드를 생성할 수 없습니다.")
@@ -86,21 +84,20 @@ def api_create_episode(request: Request, novel_id: int, title: str = Form(...), 
         image_list = []
         if not title.strip() or not content.strip():
             raise HTTPException(status_code=400, detail="Title and content are required")
-    audio_url = ""
+    final_audio_url = ""
     if audio and audio.filename:
-        _validate_upload(audio, allow_video=False, allow_audio=True, max_size=MAX_AUDIO_SIZE, label="음악 파일")
-        aext = os.path.splitext(audio.filename)[1].lower()
-        akey = f"episodes/audio/{uuid4().hex[:16]}{aext}"
-        storage = get_storage()
-        storage.save(akey, audio.file.read())
-        audio_url = storage.url(akey)
+        final_audio_url = store_media_upload(
+            audio, allow_video=False, allow_audio=True, max_size=MAX_AUDIO_SIZE, label="음악 파일"
+        )["url"]
+    elif audio_url.strip():
+        final_audio_url = audio_url.strip()[:512]
     with get_session() as s:
         novel = s.query(Novel).filter_by(id=novel_id, author_id=user.id).first()
         if not novel:
             raise HTTPException(status_code=404, detail="Novel not found")
         max_ep = s.query(Episode).filter_by(novel_id=novel.id).order_by(desc(Episode.episode_number)).first()
         next_num = (max_ep.episode_number + 1) if max_ep else 1
-        episode = Episode(novel_id=novel.id, episode_number=next_num, title=title, content=content, summary=summary, comment=comment, audio_url=audio_url, is_published=is_published, page_mode=page_mode, view_mode=view_mode, comic_view_mode=comic_view_mode, image_urls=image_list, reading_direction=reading_direction)
+        episode = Episode(novel_id=novel.id, episode_number=next_num, title=title, content=content, summary=summary, comment=comment, audio_url=final_audio_url, is_published=is_published, page_mode=page_mode, view_mode=view_mode, comic_view_mode=comic_view_mode, image_urls=image_list, reading_direction=reading_direction)
         s.add(episode)
         s.flush()
         if announce:
@@ -243,16 +240,15 @@ def api_edit_episode(request: Request, novel_id: int, episode_id: int,
                      page_mode: bool = Form(False), view_mode: str = Form("text"),
                      comic_view_mode: str = Form("paged"),
                      image_urls: str = Form("[]"), reading_direction: str = Form("ltr"),
-                     audio: UploadFile = File(None), remove_audio: bool = Form(False)):
+                     audio: UploadFile = File(None), remove_audio: bool = Form(False),
+                     audio_url: str = Form("")):
     user = require_active_auth(request)
-    audio_url = ""
+    uploaded_audio_url = ""
     if audio and audio.filename:
-        _validate_upload(audio, allow_video=False, allow_audio=True, max_size=MAX_AUDIO_SIZE, label="음악 파일")
-        aext = os.path.splitext(audio.filename)[1].lower()
-        akey = f"episodes/audio/{uuid4().hex[:16]}{aext}"
-        storage = get_storage()
-        storage.save(akey, audio.file.read())
-        audio_url = storage.url(akey)
+        uploaded_audio_url = store_media_upload(
+            audio, allow_video=False, allow_audio=True, max_size=MAX_AUDIO_SIZE, label="음악 파일"
+        )["url"]
+    replaced_audio_urls: set[str] = set()
     with get_session() as s:
         episode = s.query(Episode).filter_by(id=episode_id, novel_id=novel_id).first()
         if not episode or episode.novel.author_id != user.id:
@@ -271,18 +267,23 @@ def api_edit_episode(request: Request, novel_id: int, episode_id: int,
         except (json.JSONDecodeError, TypeError):
             episode.image_urls = []
         episode.reading_direction = reading_direction
+        # audio_url이 명시되면(업로드 후 URL 재사용/빈 문자열=제거) 그 값이 최종값이다.
+        # 구형 클라이언트의 audio 파일/remove_audio 요청도 계속 지원한다.
         if remove_audio:
-            old = episode.audio_url
+            if episode.audio_url:
+                replaced_audio_urls.add(episode.audio_url)
             episode.audio_url = ""
-            s.flush()
-            if old and old.startswith("/"):
-                get_storage().delete(old)
-        if audio_url:
-            old = episode.audio_url
-            episode.audio_url = audio_url
-            s.flush()
-            if old and old.startswith("/"):
-                get_storage().delete(old)
+        elif audio_url.strip():
+            new_audio = audio_url.strip()[:512]
+            if new_audio != (episode.audio_url or ""):
+                if episode.audio_url:
+                    replaced_audio_urls.add(episode.audio_url)
+                episode.audio_url = new_audio
+        elif uploaded_audio_url:
+            if episode.audio_url:
+                replaced_audio_urls.add(episode.audio_url)
+            episode.audio_url = uploaded_audio_url
+        s.flush()
 
         if announce:
             post_content = _build_announce_post_content(episode.novel, episode.episode_number, title, episode_id, summary, announce_comment)
@@ -317,6 +318,14 @@ def api_edit_episode(request: Request, novel_id: int, episode_id: int,
                 s.commit()
 
         s.commit()
+    if replaced_audio_urls:
+        def _cleanup_old_audio(_urls=set(replaced_audio_urls)):
+            try:
+                with get_session() as _s:
+                    delete_media_urls_if_unreferenced(_s, _urls)
+            except Exception:
+                logger.warning("Episode audio cleanup failed", exc_info=True)
+        spawn(_cleanup_old_audio)
     if is_published:
         broadcast_episode_update(user.id, episode_id)
     elif was_published:
@@ -357,6 +366,53 @@ def api_delete_episode(request: Request, novel_id: int, episode_id: int):
     return {"ok": True}
 
 
+def _draft_media_urls(draft: EpisodeDraft) -> set[str]:
+    urls = content_media_urls(draft.content or "")
+    for url in draft.image_urls or []:
+        if isinstance(url, str) and url:
+            urls.add(url)
+    if draft.audio_url:
+        urls.add(draft.audio_url)
+    return urls
+
+
+def _draft_json(d: EpisodeDraft) -> dict:
+    return {
+        "id": d.id,
+        "title": d.title or "",
+        "summary": d.summary or "",
+        "content": d.content or "",
+        "comment": d.comment or "",
+        "view_mode": d.view_mode or "text",
+        "comic_view_mode": d.comic_view_mode or "paged",
+        "image_urls": d.image_urls or [],
+        "reading_direction": d.reading_direction or "ltr",
+        "page_mode": bool(d.page_mode),
+        "audio_url": d.audio_url or "",
+        "is_published": d.is_published,
+        "announce": d.announce,
+        "announce_comment": d.announce_comment or "",
+        "visibility": d.visibility or "public",
+        "episode_id": d.episode_id,
+        "created_at": _fmt_dt(d.created_at),
+        "updated_at": _fmt_dt(d.updated_at),
+    }
+
+
+def _spawn_draft_media_cleanup(urls: set[str]) -> None:
+    if not urls:
+        return
+
+    def _cleanup(_urls=set(urls)):
+        try:
+            with get_session() as _s:
+                delete_media_urls_if_unreferenced(_s, _urls)
+        except Exception:
+            logger.warning("Draft media cleanup failed", exc_info=True)
+
+    spawn(_cleanup)
+
+
 @episodes_router.get("/series/{novel_id}/drafts")
 def api_list_drafts(request: Request, novel_id: int):
     user = require_active_auth(request)
@@ -365,12 +421,27 @@ def api_list_drafts(request: Request, novel_id: int):
         if not novel:
             raise HTTPException(status_code=404, detail="Novel not found")
         drafts = s.query(EpisodeDraft).filter_by(user_id=user.id, novel_id=novel_id).order_by(desc(EpisodeDraft.updated_at)).limit(5).all()
-        return {"drafts": [{"id": d.id, "title": d.title or "", "summary": d.summary or "", "content": d.content or "", "comment": d.comment or "", "is_published": d.is_published, "announce": d.announce, "announce_comment": d.announce_comment or "", "visibility": d.visibility or "public", "episode_id": d.episode_id, "created_at": _fmt_dt(d.created_at), "updated_at": _fmt_dt(d.updated_at)} for d in drafts]}
+        return {"drafts": [_draft_json(d) for d in drafts]}
 
 
 @episodes_router.post("/series/{novel_id}/drafts")
-def api_save_draft(request: Request, novel_id: int, title: str = Form(""), summary: str = Form(""), content: str = Form(""), comment: str = Form(""), is_published: bool = Form(True), announce: bool = Form(False), announce_comment: str = Form(""), visibility: str = Form("public"), draft_id: int = Form(0), episode_id: int = Form(0)):
+def api_save_draft(request: Request, novel_id: int, title: str = Form(""), summary: str = Form(""), content: str = Form(""), comment: str = Form(""), is_published: bool = Form(True), announce: bool = Form(False), announce_comment: str = Form(""), visibility: str = Form("public"), draft_id: int = Form(0), episode_id: int = Form(0),
+                   view_mode: str = Form("text"), comic_view_mode: str = Form("paged"),
+                   image_urls: str = Form("[]"), reading_direction: str = Form("ltr"),
+                   page_mode: bool = Form(False), audio_url: str = Form("")):
     user = require_active_auth(request)
+    try:
+        image_list = json.loads(image_urls) if image_urls else []
+    except (json.JSONDecodeError, TypeError):
+        image_list = []
+    if not isinstance(image_list, list):
+        image_list = []
+    clean_images = [u for u in image_list if isinstance(u, str) and u][:200]
+    clean_view_mode = view_mode if view_mode in ("text", "comic") else "text"
+    clean_comic_view_mode = comic_view_mode if comic_view_mode in ("paged", "scroll") else "paged"
+    clean_reading_direction = reading_direction if reading_direction in ("ltr", "rtl") else "ltr"
+    clean_audio_url = audio_url.strip()[:512]
+    evicted_urls: set[str] = set()
     with get_session() as s:
         novel = s.query(Novel).filter_by(id=novel_id, author_id=user.id).first()
         if not novel:
@@ -384,6 +455,7 @@ def api_save_draft(request: Request, novel_id: int, title: str = Form(""), summa
             if count >= 5:
                 oldest = s.query(EpisodeDraft).filter_by(user_id=user.id, novel_id=novel_id).order_by(EpisodeDraft.updated_at.asc()).first()
                 if oldest:
+                    evicted_urls = _draft_media_urls(oldest)
                     s.delete(oldest)
                     s.flush()
             draft = EpisodeDraft(user_id=user.id, novel_id=novel_id)
@@ -394,6 +466,12 @@ def api_save_draft(request: Request, novel_id: int, title: str = Form(""), summa
         draft.summary = summary
         draft.content = content
         draft.comment = comment
+        draft.view_mode = clean_view_mode
+        draft.comic_view_mode = clean_comic_view_mode
+        draft.image_urls = clean_images
+        draft.reading_direction = clean_reading_direction
+        draft.page_mode = page_mode
+        draft.audio_url = clean_audio_url
         draft.is_published = is_published
         draft.announce = announce
         draft.announce_comment = announce_comment
@@ -401,7 +479,10 @@ def api_save_draft(request: Request, novel_id: int, title: str = Form(""), summa
         draft.episode_id = episode_id or None
         draft.updated_at = func.now()
         s.commit()
-        return {"ok": True, "draft_id": draft_id}
+        result = {"ok": True, "draft_id": draft_id}
+    if evicted_urls:
+        _spawn_draft_media_cleanup(evicted_urls)
+    return result
 
 
 @episodes_router.post("/series/{novel_id}/drafts/{draft_id}/delete")
@@ -411,15 +492,9 @@ def api_delete_draft(request: Request, novel_id: int, draft_id: int):
         draft = s.query(EpisodeDraft).filter_by(id=draft_id, user_id=user.id, novel_id=novel_id).first()
         if not draft:
             raise HTTPException(status_code=404, detail="Draft not found")
-        media_urls = content_media_urls(draft.content)
+        media_urls = _draft_media_urls(draft)
         s.delete(draft)
         s.commit()
     if media_urls:
-        def _cleanup_draft_media(_urls=media_urls):
-            try:
-                with get_session() as _s:
-                    delete_media_urls_if_unreferenced(_s, _urls)
-            except Exception:
-                logger.warning("Draft media cleanup failed", exc_info=True)
-        spawn(_cleanup_draft_media)
+        _spawn_draft_media_cleanup(media_urls)
     return {"ok": True}

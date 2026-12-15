@@ -386,6 +386,45 @@ def auto_delete_expired_posts():
         time.sleep(AUTO_DELETE_INTERVAL_SECONDS)
 
 
+def _cleanup_orphan_media_once(storage, now: float | None = None) -> int:
+    """로컬 저장소의 미참조 미디어/레거시 에피소드 오디오를 한 번 정리한다."""
+    with get_session() as s:
+        used = collect_referenced_media_keys(s, storage)
+
+    now = time.time() if now is None else now
+    deleted = 0
+    deleted_keys: list[str] = []
+    # 미디어 업로드(media/)와 레거시 에피소드 오디오(episodes/audio/)를 함께 정리한다.
+    for prefix in ("media", "episodes/audio"):
+        for key in storage.list_keys(prefix):
+            if key.startswith("media/remote/"):
+                continue
+            if key in used:
+                continue
+            mtime = storage.mtime(key)
+            if mtime is not None and now - mtime > ORPHAN_MEDIA_MIN_AGE_DAYS * 24 * 3600:
+                try:
+                    storage.delete(key)
+                    deleted_keys.append(key)
+                    deleted += 1
+                except Exception:
+                    pass
+    # 파일과 함께 dedupe 인덱스 행도 제거하고, 파일이 이미 없는 stale 행도 청소한다.
+    with get_session() as s:
+        if deleted_keys:
+            s.query(MediaAsset).filter(MediaAsset.storage_key.in_(deleted_keys)).delete(
+                synchronize_session=False
+            )
+        for (asset_id, key) in s.query(MediaAsset.id, MediaAsset.storage_key).all():
+            try:
+                if not storage.exists(key):
+                    s.query(MediaAsset).filter_by(id=asset_id).delete(synchronize_session=False)
+            except Exception:
+                continue
+        s.commit()
+    return deleted
+
+
 def cleanup_orphan_media():
     """Reclaim local media files (uploads/media/) no longer referenced anywhere.
 
@@ -417,41 +456,7 @@ def cleanup_orphan_media():
                 time.sleep(3600)
                 continue
 
-            with get_session() as s:
-                used = collect_referenced_media_keys(s, storage)
-
-            now = time.time()
-            deleted = 0
-            deleted_keys: list[str] = []
-            # 미디어 업로드(media/)와 레거시 에피소드 오디오(episodes/audio/)를 함께 정리한다.
-            for prefix in ("media", "episodes/audio"):
-                for key in storage.list_keys(prefix):
-                    if key.startswith("media/remote/"):
-                        continue
-                    if key in used:
-                        continue
-                    mtime = storage.mtime(key)
-                    if mtime is not None and now - mtime > ORPHAN_MEDIA_MIN_AGE_DAYS * 24 * 3600:
-                        try:
-                            storage.delete(key)
-                            deleted_keys.append(key)
-                            deleted += 1
-                        except Exception:
-                            pass
-            # 파일과 함께 dedupe 인덱스 행도 제거하고, 파일이 이미 없는 stale 행도 청소한다.
-            with get_session() as s:
-                if deleted_keys:
-                    s.query(MediaAsset).filter(MediaAsset.storage_key.in_(deleted_keys)).delete(
-                        synchronize_session=False
-                    )
-                for (asset_id, key) in s.query(MediaAsset.id, MediaAsset.storage_key).all():
-                    try:
-                        if not storage.exists(key):
-                            s.query(MediaAsset).filter_by(id=asset_id).delete(synchronize_session=False)
-                    except Exception:
-                        continue
-                if deleted_keys:
-                    s.commit()
+            deleted = _cleanup_orphan_media_once(storage)
             if deleted:
                 logger.info("Cleaned %d orphaned media files", deleted)
         except Exception as e:
