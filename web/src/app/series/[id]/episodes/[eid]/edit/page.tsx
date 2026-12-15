@@ -7,6 +7,7 @@ import EpisodeEditor from "@/components/EpisodeEditor";
 import AudioPlayer from "@/components/AudioPlayer";
 import VisibilitySelector from "@/components/VisibilitySelector";
 import Icon from "@/components/Icon";
+import { uploadMediaFile } from "@/lib/mediaUpload";
 
 const AUTO_SAVE_DELAY = 3000;
 
@@ -16,6 +17,12 @@ interface DraftData {
   summary: string;
   content: string;
   comment: string;
+  view_mode: "text" | "comic";
+  comic_view_mode: "paged" | "scroll";
+  image_urls: string[];
+  reading_direction: "ltr" | "rtl";
+  page_mode: boolean;
+  audio_url: string;
   is_published: boolean;
   announce: boolean;
   announce_comment: string;
@@ -51,15 +58,12 @@ export default function EditEpisodePage() {
   const [visibility, setVisibility] = useState("public");
   const [announceComment, setAnnounceComment] = useState("");
   const [audioUrl, setAudioUrl] = useState("");
-  const [removeAudio, setRemoveAudio] = useState(false);
-  const [audioFile, setAudioFile] = useState<File | null>(null);
-  const [audioPreview, setAudioPreview] = useState("");
+  const [uploadingAudio, setUploadingAudio] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [pageMode, setPageMode] = useState(false);
   const [viewMode, setViewMode] = useState<"text" | "comic">("text");
   const [comicViewMode, setComicViewMode] = useState<"paged" | "scroll">("paged");
   const [imageUrls, setImageUrls] = useState<string[]>([]);
-  const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [uploadingImages, setUploadingImages] = useState(false);
   const [readingDirection, setReadingDirection] = useState<"ltr" | "rtl">("ltr");
   const [draftId, setDraftId] = useState(0);
@@ -76,7 +80,7 @@ export default function EditEpisodePage() {
 
   const { suppress } = useNavigationBlock(dirty);
   useEffect(() => { if (!loading) loadedRef.current = true; }, [loading]);
-  useEffect(() => { if (loadedRef.current) setDirty(true); }, [title, summary, comment, content, isPublished, announce, announceComment, visibility, audioFile, removeAudio]);
+  useEffect(() => { if (loadedRef.current) setDirty(true); }, [title, summary, comment, content, viewMode, comicViewMode, imageUrls, readingDirection, pageMode, isPublished, announce, announceComment, visibility, audioUrl]);
 
   useEffect(() => {
     if (isNaN(novelId) || isNaN(episodeId)) return;
@@ -95,7 +99,7 @@ export default function EditEpisodePage() {
       setComicViewMode((ep.comic_view_mode as "paged" | "scroll") || "paged");
       setImageUrls(ep.image_urls || []);
       setReadingDirection((ep.reading_direction as "ltr" | "rtl") || "ltr");
-      lastSavedContentRef.current = JSON.stringify({ title: ep.title, summary: ep.summary || "", content: ep.content || "", comment: ep.comment || "", isPublished: ep.is_published, announce: false, announceComment: "", visibility: "public" });
+      lastSavedContentRef.current = JSON.stringify({ title: ep.title, summary: ep.summary || "", content: ep.content || "", comment: ep.comment || "", viewMode: (ep.view_mode as "text" | "comic") || "text", comicViewMode: (ep.comic_view_mode as "paged" | "scroll") || "paged", imageUrls: ep.image_urls || [], readingDirection: (ep.reading_direction as "ltr" | "rtl") || "ltr", pageMode: ep.page_mode || false, audioUrl: ep.audio_url || "", isPublished: ep.is_published, announce: false, announceComment: "", visibility: "public" });
       setLoading(false);
     }).catch(() => router.push("/series"));
   }, [novelId, episodeId, router]);
@@ -124,7 +128,8 @@ export default function EditEpisodePage() {
 
   const doSave = useCallback(async () => {
     if (isNaN(novelId)) return;
-    const currentContent = JSON.stringify({ title, summary, content, comment, isPublished, announce, announceComment, visibility });
+    if (uploadingImages || uploadingAudio) return;
+    const currentContent = JSON.stringify({ title, summary, content, comment, viewMode, comicViewMode, imageUrls, readingDirection, pageMode, audioUrl, isPublished, announce, announceComment, visibility });
     if (currentContent === lastSavedContentRef.current) return;
     setSaving(true);
     try {
@@ -133,8 +138,14 @@ export default function EditEpisodePage() {
       form.append("summary", summary);
       form.append("content", content);
       form.append("comment", comment);
-      form.append("is_published", String(isPublished));
+      form.append("view_mode", viewMode);
+      form.append("comic_view_mode", comicViewMode);
+      form.append("image_urls", JSON.stringify(imageUrls.filter((u) => !u.startsWith("blob:"))));
+      form.append("reading_direction", readingDirection);
       form.append("page_mode", String(pageMode));
+      if (audioUrl) form.append("audio_url", audioUrl);
+      else form.append("remove_audio", "true");
+      form.append("is_published", String(isPublished));
       form.append("announce", String(announce));
       form.append("announce_comment", announceComment);
       form.append("visibility", visibility);
@@ -150,27 +161,39 @@ export default function EditEpisodePage() {
       }
     } catch {}
     setSaving(false);
-  }, [novelId, episodeId, title, summary, content, comment, isPublished, announce, announceComment, visibility, draftId, loadDrafts]);
+  }, [novelId, episodeId, title, summary, content, comment, viewMode, comicViewMode, imageUrls, readingDirection, pageMode, audioUrl, uploadingImages, uploadingAudio, isPublished, announce, announceComment, visibility, draftId, loadDrafts]);
 
   useEffect(() => {
     if (!loadedRef.current) return;
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     autoSaveTimer.current = setTimeout(doSave, AUTO_SAVE_DELAY);
     return () => { if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current); };
-  }, [title, summary, content, comment, isPublished, announce, announceComment, visibility, doSave]);
+  }, [title, summary, content, comment, viewMode, comicViewMode, imageUrls, readingDirection, pageMode, audioUrl, uploadingImages, uploadingAudio, isPublished, announce, announceComment, visibility, doSave]);
 
   const loadDraft = (d: DraftData) => {
     setTitle(d.title);
     setSummary(d.summary);
     setContent(d.content);
     setComment(d.comment);
+    const draftViewMode = d.view_mode || "text";
+    const draftComicViewMode = d.comic_view_mode || "paged";
+    const draftImageUrls = d.image_urls || [];
+    const draftReadingDirection = d.reading_direction || "ltr";
+    const draftPageMode = Boolean(d.page_mode);
+    const draftAudioUrl = d.audio_url || "";
+    setViewMode(draftViewMode);
+    setComicViewMode(draftComicViewMode);
+    setImageUrls(draftImageUrls);
+    setReadingDirection(draftReadingDirection);
+    setPageMode(draftPageMode);
+    setAudioUrl(draftAudioUrl);
     setIsPublished(d.is_published);
     setAnnounce(d.announce);
     setAnnounceComment(d.announce_comment);
     if (d.visibility) setVisibility(d.visibility);
     setDraftId(d.id);
     setLastSaved(d.updated_at);
-    lastSavedContentRef.current = JSON.stringify({ title: d.title, summary: d.summary, content: d.content, comment: d.comment, isPublished: d.is_published, announce: d.announce, announceComment: d.announce_comment, visibility: d.visibility || "public" });
+    lastSavedContentRef.current = JSON.stringify({ title: d.title, summary: d.summary, content: d.content, comment: d.comment, viewMode: draftViewMode, comicViewMode: draftComicViewMode, imageUrls: draftImageUrls, readingDirection: draftReadingDirection, pageMode: draftPageMode, audioUrl: draftAudioUrl, isPublished: d.is_published, announce: d.announce, announceComment: d.announce_comment, visibility: d.visibility || "public" });
     setEditorSyncKey((k) => k + 1);
     setShowDraftList(false);
   };
@@ -180,34 +203,47 @@ export default function EditEpisodePage() {
     loadDrafts();
   };
 
-  const handleAudioChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAudioChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (!f) return;
     if (f.size > 20 * 1024 * 1024) { alert("오디오 파일은 20MB 이하만 업로드 가능합니다."); e.target.value = ""; return; }
-    if (audioPreview) URL.revokeObjectURL(audioPreview);
-    setAudioFile(f);
-    setAudioPreview(URL.createObjectURL(f));
+    setUploadingAudio(true);
+    try {
+      const url = await uploadMediaFile(f);
+      setAudioUrl(url);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "오디오 업로드에 실패했습니다.");
+      e.target.value = "";
+    } finally {
+      setUploadingAudio(false);
+    }
   };
 
-  const handleImageAdd = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageAdd = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
-    setImageFiles((prev) => [...prev, ...files]);
-    const newPreviews = files.map((f) => URL.createObjectURL(f));
-    setImageUrls((prev) => [...prev, ...newPreviews]);
     e.target.value = "";
+    setUploadingImages(true);
+    try {
+      for (const f of files) {
+        const url = await uploadMediaFile(f);
+        setImageUrls((prev) => [...prev, url]);
+      }
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "이미지 업로드에 실패했습니다.");
+    } finally {
+      setUploadingImages(false);
+    }
   };
 
   const handleImageRemove = (idx: number) => {
     setImageUrls((prev) => prev.filter((_, i) => i !== idx));
-    setImageFiles((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const handleImageMove = (idx: number, dir: -1 | 1) => {
     const newIdx = idx + dir;
     if (newIdx < 0 || newIdx >= imageUrls.length) return;
     setImageUrls((prev) => { const n = [...prev]; [n[idx], n[newIdx]] = [n[newIdx], n[idx]]; return n; });
-    setImageFiles((prev) => { const n = [...prev]; [n[idx], n[newIdx]] = [n[newIdx], n[idx]]; return n; });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -216,25 +252,10 @@ export default function EditEpisodePage() {
     if (!title.trim() || submitting) return;
     if (viewMode === "text" && !cleanContent) return;
     if (viewMode === "comic" && imageUrls.length === 0) return;
-    if (audioFile && audioFile.size > 20 * 1024 * 1024) { alert("오디오 파일은 20MB 이하만 업로드 가능합니다."); return; }
+    if (uploadingImages || uploadingAudio) return;
     setSubmitting(true);
     try {
-      let uploadedUrls: string[] = [];
-      if (viewMode === "comic" && imageFiles.length > 0) {
-        setUploadingImages(true);
-        for (const f of imageFiles) {
-          const fd = new FormData();
-          fd.append("file", f);
-          const controller = new AbortController();
-          const timeout = setTimeout(() => controller.abort(), 30000);
-          const r = await fetch("/api/media/upload", { method: "POST", credentials: "include", body: fd, signal: controller.signal });
-          clearTimeout(timeout);
-          if (r.ok) { const d = await r.json(); uploadedUrls.push(d.url); }
-        }
-        setUploadingImages(false);
-      } else if (viewMode === "comic") {
-        uploadedUrls = imageUrls.filter((u) => !u.startsWith("blob:"));
-      }
+      const uploadedUrls = imageUrls.filter((u) => !u.startsWith("blob:"));
       const form = new FormData();
       form.append("title", title);
       form.append("content", content);
@@ -246,8 +267,8 @@ export default function EditEpisodePage() {
       form.append("comic_view_mode", comicViewMode);
       form.append("image_urls", JSON.stringify(uploadedUrls));
       form.append("reading_direction", readingDirection);
-      if (audioFile) form.append("audio", audioFile);
-      else if (removeAudio) form.append("remove_audio", "true");
+      if (audioUrl) form.append("audio_url", audioUrl);
+      else form.append("remove_audio", "true");
       if (announce) {
         form.append("announce", "true");
         form.append("announce_comment", announceComment);
@@ -336,12 +357,10 @@ export default function EditEpisodePage() {
               파일 선택
               <input type="file" ref={audioRef} accept="audio/*" onChange={handleAudioChange} style={{ display: "none" }} />
             </label>
-            {audioFile && <span className="profile-edit-file-name">{audioFile.name}</span>}
-            {audioUrl && !audioFile && !removeAudio && <button type="button" onClick={() => setRemoveAudio(true)} style={{ color: "var(--danger)", background: "none", border: "none", cursor: "pointer", fontSize: 13 }}>제거</button>}
+            {uploadingAudio && <span className="profile-edit-file-name">업로드 중...</span>}
+            {audioUrl && !uploadingAudio && <button type="button" onClick={() => { setAudioUrl(""); if (audioRef.current) audioRef.current.value = ""; }} style={{ color: "var(--danger)", background: "none", border: "none", cursor: "pointer", fontSize: 13 }}>제거</button>}
           </div>
-          {audioPreview ? (
-            <AudioPlayer src={audioPreview} />
-          ) : audioUrl && !removeAudio ? (
+          {audioUrl && !uploadingAudio ? (
             <AudioPlayer src={audioUrl} />
           ) : null}
           <p className="form-help">에피소드 본문 위에 음악 플레이어가 표시됩니다 (MP3, M4A, WAV, FLAC 등)</p>
@@ -384,7 +403,7 @@ export default function EditEpisodePage() {
               </button>
             )}
           </div>
-          <button type="submit" disabled={submitting || !title.trim() || (viewMode === "text" && !(content || "").trim()) || (viewMode === "comic" && imageUrls.length === 0)} className="btn btn-primary">저장</button>
+          <button type="submit" disabled={submitting || uploadingImages || uploadingAudio || !title.trim() || (viewMode === "text" && !(content || "").trim()) || (viewMode === "comic" && imageUrls.length === 0)} className="btn btn-primary">저장</button>
           <button type="button" onClick={() => router.back()} className="btn btn-outline">취소</button>
         </div>
         {showDraftList && (
