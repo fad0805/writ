@@ -101,3 +101,97 @@ def test_websocket_stream_rejects_anonymous(client):
         "/api/v1/streaming/public"
     ):
         pass
+
+
+def _receive_update(ws):
+    message = ws.receive_json()
+    assert message["event"] == "update"
+    return json.loads(message["payload"])
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/streaming/?stream=user",
+        "/api/v1/streaming/user",
+    ],
+)
+def test_home_stream_delivers_followed_posts_and_skips_strangers(
+    client, make_user, make_post, make_follow, path
+):
+    alice = make_user("alice")
+    bob = make_user("bob")
+    carol = make_user("carol")
+    make_follow(alice, bob, accepted=True)
+
+    bob_followers = make_post(bob, content="bob followers only", visibility="followers")
+    carol_public = make_post(carol, content="carol public", visibility="public")
+    bob_public = make_post(bob, content="bob public", visibility="public")
+    headers = {"Authorization": _bearer(alice)}
+
+    with client.websocket_connect(path, headers=headers) as ws:
+        broadcast("new_post", {"post_id": bob_followers.id, "author_id": bob.id})
+        broadcast("new_post", {"post_id": carol_public.id, "author_id": carol.id})
+        broadcast("new_post", {"post_id": bob_public.id, "author_id": bob.id})
+
+        first = _receive_update(ws)
+        second = _receive_update(ws)
+
+    assert first["id"] == str(bob_followers.id)
+    assert first["visibility"] == "private"
+    assert second["id"] == str(bob_public.id)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/streaming/?stream=public",
+        "/api/v1/streaming/public",
+    ],
+)
+def test_public_stream_skips_followers_only_posts(
+    client, make_user, make_post, make_follow, path
+):
+    alice = make_user("alice")
+    bob = make_user("bob")
+    carol = make_user("carol")
+    make_follow(alice, bob, accepted=True)
+
+    bob_followers = make_post(bob, content="bob followers only", visibility="followers")
+    carol_public = make_post(carol, content="carol public", visibility="public")
+    headers = {"Authorization": _bearer(alice)}
+
+    with client.websocket_connect(path, headers=headers) as ws:
+        broadcast("new_post", {"post_id": bob_followers.id, "author_id": bob.id})
+        broadcast("new_post", {"post_id": carol_public.id, "author_id": carol.id})
+        payload = _receive_update(ws)
+
+    assert payload["id"] == str(carol_public.id)
+    assert payload["visibility"] == "public"
+
+
+def test_sse_message_helper_filters_home_and_public_streams(
+    make_user, make_post, make_follow
+):
+    from app.routes.streaming import _mastodon_sse_message
+
+    alice = make_user("alice")
+    bob = make_user("bob")
+    carol = make_user("carol")
+    make_follow(alice, bob, accepted=True)
+
+    bob_followers = make_post(bob, content="bob followers only", visibility="followers")
+    carol_public = make_post(carol, content="carol public", visibility="public")
+
+    bob_raw = f"event: new_post\ndata: {json.dumps({'post_id': bob_followers.id})}\n\n"
+    carol_raw = f"event: new_post\ndata: {json.dumps({'post_id': carol_public.id})}\n\n"
+
+    home_msg = _mastodon_sse_message(bob_raw, alice.id, "user", {})
+    assert home_msg is not None
+    assert "bob followers only" in home_msg
+    assert _mastodon_sse_message(carol_raw, alice.id, "user", {}) is None
+
+    assert _mastodon_sse_message(bob_raw, alice.id, "public", {}) is None
+    public_msg = _mastodon_sse_message(carol_raw, alice.id, "public", {})
+    assert public_msg is not None
+    assert "carol public" in public_msg
