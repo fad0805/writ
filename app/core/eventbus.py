@@ -15,12 +15,23 @@ def _set_loop():
         except RuntimeError:
             _main_loop = asyncio.get_event_loop()
 
+def _safe_put_nowait(q: asyncio.Queue, item: str):
+    """느린 구독자의 큐가 가득 차면 이벤트를 버린다.
+
+    q.put_nowait 자체를 call_soon_threadsafe로 예약하면 QueueFull이 이벤트
+    루프의 unhandled callback exception으로 올라가 매 브로드캐스트마다 큐
+    내용 전체가 로그에 덤프된다. 큐를 비우지 못한 구독자는 이벤트 하나를
+    드롭하는 것으로 충분하므로 여기서 조용히 무시한다.
+    """
+    with contextlib.suppress(asyncio.QueueFull):
+        q.put_nowait(item)
+
+
 def _enqueue(q: asyncio.Queue, item: str):
     if _main_loop and _main_loop.is_running():
-        _main_loop.call_soon_threadsafe(q.put_nowait, item)
+        _main_loop.call_soon_threadsafe(_safe_put_nowait, q, item)
     else:
-        with contextlib.suppress(asyncio.QueueFull):
-            q.put_nowait(item)
+        _safe_put_nowait(q, item)
 
 def broadcast(event: str, data: dict):
     payload = f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"

@@ -378,6 +378,15 @@ async def http_stream_path(request: Request, stream: str):
     return await _mastodon_http_stream(request, stream)
 
 
+# 반쯤 끊긴 WebSocket 클라이언트가 send_text에서 무한 대기하면 큐와 구독이
+# 영원히 남는다. 전송에도 타임아웃을 둬서 죽은 연결을 정리한다.
+_WS_SEND_TIMEOUT = 10.0
+
+
+async def _ws_send_text(websocket: WebSocket, text: str):
+    await asyncio.wait_for(websocket.send_text(text), timeout=_WS_SEND_TIMEOUT)
+
+
 @router.websocket("/api/v1/streaming/{stream:path}")
 @router.websocket("/api/v1/streaming")
 @router.websocket("/api/v1/streaming/")
@@ -397,11 +406,12 @@ async def websocket_stream(websocket: WebSocket):
         while True:
             try:
                 raw = await asyncio.wait_for(ws_q.get(), timeout=30)
-                message = _mastodon_stream_message(raw, viewer_id, stream, params)
-                if message:
-                    await websocket.send_text(message)
             except TimeoutError:
-                await websocket.send_text(json.dumps({"event": "ping"}))
+                await _ws_send_text(websocket, json.dumps({"event": "ping"}))
+                continue
+            message = _mastodon_stream_message(raw, viewer_id, stream, params)
+            if message:
+                await _ws_send_text(websocket, message)
     except Exception:
         pass
     finally:
