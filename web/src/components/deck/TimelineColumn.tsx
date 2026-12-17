@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, PostData } from "@/lib/api";
 import PostCard from "@/components/PostCard";
+import { hasRecentTimelineDuplicate } from "@/lib/timeline";
 import { injectEmojis } from "@/lib/emojis";
 import { onTimelineStream } from "@/lib/timelineStream";
 import DeckColumnFrame from "./DeckColumnFrame";
@@ -112,7 +113,7 @@ export default function TimelineColumn({
         if (deleted.has(data.id)) return;
         const post = normalizeIncomingBoost(data, viewerId);
         setPosts((prev) =>
-          prev.some((p) => p.id === post.id)
+          prev.some((p) => p.id === post.id) || hasRecentTimelineDuplicate(prev, post)
             ? prev
             : [post, ...prev].slice(0, 200),
         );

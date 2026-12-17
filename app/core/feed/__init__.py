@@ -8,7 +8,7 @@ import logging
 
 from sqlalchemy.orm import selectinload
 
-from app.core.feed.aggregator import _aggregate_boost_groups
+from app.core.feed.aggregator import REBLOG_FALLOFF, _aggregate_boost_groups, _apply_boost_falloff
 from app.core.feed.broadcast import _broadcast_federation
 from app.core.feed.criteria import _build_feed_criteria
 from app.core.feed.metadata import (
@@ -26,9 +26,11 @@ from app.utils.filter import _load_user_filters
 logger = logging.getLogger(__name__)
 
 __all__ = [
+    "REBLOG_FALLOFF",
     "_EMPTY_POST_METADATA",
     "PostMetadata",
     "_aggregate_boost_groups",
+    "_apply_boost_falloff",
     "_broadcast_federation",
     "_build_feed_criteria",
     "_feed_used_emojis",
@@ -57,12 +59,32 @@ def _get_feed(user, tl_type, session, limit=10, offset=0, cursor=None,
         filter_ctx["boost_hidden_ids"] = set(filter_ctx["boost_hidden_ids"]) | {
             int(uid) for uid in list_boost_hidden_ids
         }
-    posts = _fetch_filtered_posts(
-        session, tl_type, user, limit, offset,
-        _visible_user_ids, _local_ids, user_id, visibility,
-        _base_opts, _following_ids, filter_ctx,
-        cursor=cursor, _followed_tag_ids=_followed_tag_ids,
-    )
+    # Mastodon FeedManager::REBLOG_FALLOFF 와 동일하게, 최근 N개 안에 같은
+    # 원글(원글 자체 또는 다른 부스트)이 있으면 새 부스트로 타임라인을 다시
+    # 채우지 않는다. 현재 페이지 뒤쪽 항목의 판정에 필요한 과거 문맥까지
+    # 함께 조회해 오래된 순으로 판정한 뒤 페이지를 잘라낸다.
+    page_start = offset if cursor is None else 0
+    wanted = page_start + limit + 1
+    required_kept = wanted + REBLOG_FALLOFF
+    fetch_limit = required_kept + REBLOG_FALLOFF + 20
+    max_fetch_limit = max(1000, fetch_limit)
+
+    posts = []
+    exhausted = False
+    while True:
+        raw_posts = _fetch_filtered_posts(
+            session, tl_type, user, fetch_limit, 0,
+            _visible_user_ids, _local_ids, user_id, visibility,
+            _base_opts, _following_ids, filter_ctx,
+            cursor=cursor, _followed_tag_ids=_followed_tag_ids,
+        )
+        exhausted = len(raw_posts) <= fetch_limit
+        kept_posts = _apply_boost_falloff(raw_posts)
+        if (len(kept_posts) >= required_kept or exhausted
+                or fetch_limit >= max_fetch_limit):
+            posts = kept_posts[page_start:page_start + wanted]
+            break
+        fetch_limit = min(fetch_limit * 2, max_fetch_limit)
 
     has_more = len(posts) > limit
     posts = posts[:limit]
@@ -97,7 +119,5 @@ def _get_feed(user, tl_type, session, limit=10, offset=0, cursor=None,
         for p in posts
     ]
 
-    # 5. 부스트 그룹 병합 및 정렬 후 반환
-    feed_dicts = _aggregate_boost_groups(feed_dicts)
-
+    # 5. 반환 (부스트 falloff 중복 제거는 원글 조회 단계에서 완료됨)
     return feed_dicts, has_more, _timeline_emojis, next_cursor

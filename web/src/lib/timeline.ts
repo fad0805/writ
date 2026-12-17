@@ -35,3 +35,19 @@ export function pruneDeletedIds(ids: Set<number>, max = MAX_DELETED_IDS): Set<nu
   }
   return ids;
 }
+// Mastodon FeedManager::REBLOG_FALLOFF 와 동일한 타임라인 최신 항목 수.
+// 최근 이 개수 안에 같은 원글이 이미 있으면 새 부스트로 다시 끌어올리지 않는다.
+export const REBLOG_FALLOFF = 80;
+
+export function postTimelineKey(post: Pick<PostData, "id" | "boost_of_id">): number {
+  return post.boost_of_id ?? post.id;
+}
+
+export function hasRecentTimelineDuplicate(
+  posts: PostData[],
+  incoming: Pick<PostData, "id" | "boost_of_id">,
+  falloff = REBLOG_FALLOFF,
+): boolean {
+  const key = postTimelineKey(incoming);
+  return posts.slice(0, falloff).some((p) => postTimelineKey(p) === key);
+}

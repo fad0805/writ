@@ -10,7 +10,7 @@ import StreamStatusBanner from "@/components/StreamStatusBanner";
 import { trackStream, untrackStream } from "@/lib/streamStatus";
 import Icon from "@/components/Icon";
 import { injectEmojis } from "@/lib/emojis";
-import { applyLike, capPosts, pruneDeletedIds } from "@/lib/timeline";
+import { applyLike, capPosts, hasRecentTimelineDuplicate, pruneDeletedIds, REBLOG_FALLOFF } from "@/lib/timeline";
 import { sessionGet, sessionSet, storageGet, storageSet } from "@/lib/storage";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import Link from "next/link";
@@ -238,31 +238,28 @@ export default function TimelinePage() {
       // 서버가 준 부스트 카드가 둘 다 남는다. boost_of_id 기준으로 같은 원글을
       // 가리키는 카드는 한쪽만 남긴다.
       const fetchedById = new Map(data.posts.map((p) => [p.id, p]));
-      const fetchedBoostOriginals = new Set(
-        data.posts.filter((p) => p.boost_of_id != null).map((p) => p.boost_of_id as number)
-      );
-      const currentBoostOriginals = new Set(
-        current.filter((p) => p.boost_of_id != null).map((p) => p.boost_of_id as number)
-      );
+      const fetchedRecent = data.posts.slice(0, REBLOG_FALLOFF);
       const keptCurrent: PostData[] = [];
-      for (const p of current) {
+      for (let i = 0; i < current.length; i++) {
+        const p = current[i];
         const fetchedPost = fetchedById.get(p.id);
         if (fetchedPost) {
           keptCurrent.push(fetchedPost);
           continue;
         }
-        // 같은 원글을 가리키는 서버 카드가 있으면 캐시 쪽 카드는 버린다.
-        if (p.boost_of_id == null && fetchedBoostOriginals.has(p.id)) continue;
-        if (p.boost_of_id != null && fetchedBoostOriginals.has(p.boost_of_id)) continue;
+        // 최근 falloff 안에 같은 원글을 가리키는 서버 카드가 있으면 캐시 쪽
+        // 중복 카드는 버린다. falloff 밖(아래쪽)의 같은 원글은 서로 다른
+        // 타임라인 항목이므로 남겨 둔다.
+        if (i < REBLOG_FALLOFF && hasRecentTimelineDuplicate(fetchedRecent, p)) continue;
         keptCurrent.push(p);
       }
       const keptIds = new Set(keptCurrent.map((p) => p.id));
-      const missing = data.posts.filter(
-        (p) => !keptIds.has(p.id) &&
-          // 재검증 중 새로 도착한 부스트가 있으면 서버 첫 페이지의 원글 카드보다
-          // 그 부스트 카드를 우선한다.
-          !(p.boost_of_id == null && currentBoostOriginals.has(p.id))
-      );
+      const missing: PostData[] = [];
+      for (const p of data.posts) {
+        if (keptIds.has(p.id)) continue;
+        if (hasRecentTimelineDuplicate([...missing, ...keptCurrent], p)) continue;
+        missing.push(p);
+      }
       const merged = capPosts([...missing, ...keptCurrent]);
       const c = timelineCache.current[tlType];
       setPosts(merged);
@@ -372,40 +369,35 @@ export default function TimelinePage() {
     if (newPosts.length === 0) return;
     const c = timelineCache.current[tlType];
     const cachedPosts = c ? c.posts : [];
-    // 부스트 포인터는 같은 원글의 기존 카드(원글 또는 다른 부스트)와 합쳐지므로
-    // 단순 id 일치뿐 아니라 boost_of_id 관계까지 보고 새 카드 여부를 센다.
-    const isKnownToCache = (np: PostData) => cachedPosts.some((p) =>
-      p.id === np.id ||
-      (np.boost_of_id != null && (p.id === np.boost_of_id || p.boost_of_id === np.boost_of_id))
-    );
+    // 같은 원글의 카드가 최근 falloff 안에 있으면 새 부스트/원글을 다시
+    // 끌어올리지 않는다. falloff 밖으로 밀려난 원글은 새 항목으로 허용한다.
+    const isKnownToCache = (np: PostData) =>
+      cachedPosts.some((p) => p.id === np.id) ||
+      hasRecentTimelineDuplicate(cachedPosts, np);
     totalLoadedRef.current += newPosts.filter((p) => !isKnownToCache(p)).length;
     setPosts((prev) => {
       const next = [...prev];
       const prepend: PostData[] = [];
       let changed = false;
       for (const np of newPosts) {
-        if (np.boost_of_id != null) {
-          const matches = (p: PostData) =>
-            p.id === np.id || p.id === np.boost_of_id ||
-            (p.boost_of_id != null && p.boost_of_id === np.boost_of_id);
-          const idx = next.findIndex(matches);
-          if (idx >= 0) {
+        const idx = next.findIndex((p) => p.id === np.id);
+        if (idx >= 0) {
+          if (np.boost_of_id != null) {
             next[idx] = mergeBoostCard(next[idx], np, user?.id);
             changed = true;
-            continue;
           }
-          const pendingIdx = prepend.findIndex(matches);
-          if (pendingIdx >= 0) {
-            prepend[pendingIdx] = mergeBoostCard(prepend[pendingIdx], np, user?.id);
-            changed = true;
-            continue;
-          }
-          prepend.push(normalizeIncomingBoost(np, user?.id));
-          changed = true;
           continue;
         }
-        if (next.some((p) => p.id === np.id) || prepend.some((p) => p.id === np.id)) continue;
-        prepend.push(np);
+        const pendingIdx = prepend.findIndex((p) => p.id === np.id);
+        if (pendingIdx >= 0) {
+          if (np.boost_of_id != null) {
+            prepend[pendingIdx] = mergeBoostCard(prepend[pendingIdx], np, user?.id);
+            changed = true;
+          }
+          continue;
+        }
+        if (hasRecentTimelineDuplicate([...prepend, ...next], np)) continue;
+        prepend.push(normalizeIncomingBoost(np, user?.id));
         changed = true;
       }
       if (!changed) return prev;

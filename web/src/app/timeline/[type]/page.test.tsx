@@ -238,7 +238,7 @@ describe("TimelinePage", () => {
     expect(screen.getByTestId("pc")).toHaveAttribute("data-my-vote", "0");
   });
 
-  it("merges an incoming boost pointer into the existing original card", async () => {
+  it("suppresses an incoming boost pointer when the original is within the falloff window", async () => {
     vi.mocked(api.timeline).mockResolvedValueOnce({
       posts: [makePost(1)],
       has_more: false,
@@ -251,8 +251,30 @@ describe("TimelinePage", () => {
     const booster = makePost(10).author;
     pushSse({ ...makePost(10, "boost", 1), boost_of_id: 1, boosted_by: [booster] });
 
+    // 최근 80개 안에 원글이 있으므로 부스트로 다시 끌어올리지 않는다.
     await waitFor(() => expect(screen.getAllByTestId("pc")).toHaveLength(1));
-    expect(screen.getAllByTestId("pc")[0]).toHaveTextContent("10");
+    expect(screen.getAllByTestId("pc")[0]).toHaveTextContent("1");
+  });
+
+  it("shows an incoming boost again once the original fell outside the falloff window", async () => {
+    const posts: PostData[] = [];
+    for (let id = 2; id <= 82; id++) posts.push(makePost(id));
+    posts.push(makePost(1)); // falloff 밖(인덱스 81)에 원글
+    vi.mocked(api.timeline).mockResolvedValueOnce({
+      posts,
+      has_more: false,
+      cursor: null,
+      timeline_type: "home",
+    });
+    render(<TimelinePage />);
+    await screen.findAllByTestId("pc");
+
+    const booster = makePost(100).author;
+    pushSse({ ...makePost(100, "boost", 1), boost_of_id: 1, boosted_by: [booster] });
+
+    await waitFor(() => expect(screen.getAllByTestId("pc")).toHaveLength(83));
+    expect(screen.getAllByTestId("pc")[0]).toHaveTextContent("100");
+    expect(screen.getAllByTestId("pc").at(-1)).toHaveTextContent("1");
   });
 
   it("does not duplicate a cached original when revalidation returns its boost", async () => {

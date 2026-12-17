@@ -4,6 +4,7 @@ from sqlalchemy import String, and_, cast, or_
 from sqlalchemy.orm import Session as SASession
 
 from app.config.settings import BASE_URL
+from app.core.feed.aggregator import REBLOG_FALLOFF, _apply_boost_falloff
 from app.core.lists import get_list_boost_hidden_ids, get_list_member_ids, get_owned_list
 from app.db.database import get_db
 from app.models import Bookmark, Boost, Follow, Like, Post, Tag, TagFollow, User
@@ -85,13 +86,14 @@ def home_timeline(
     if min_id:
         q = q.filter(Post.id > int(min_id))
 
-    posts = q.order_by(Post.id.desc()).limit(limit).all()
+    posts = q.order_by(Post.id.desc()).limit(limit + REBLOG_FALLOFF + 20).all()
 
     filter_ctx = _load_user_filters(db, user)
     posts = _timeline_filter(
         posts, db, user, "home", following_ids, filter_ctx,
         followed_tag_ids=set(followed_tag_ids),
     )
+    posts = _apply_boost_falloff(posts)[:limit]
 
     _liked_ids = {r[0] for r in db.query(Like.post_id).filter(
         Like.user_id == user.id,
@@ -195,13 +197,14 @@ def list_timeline(
     if min_id:
         q = q.filter(Post.id > int(min_id))
 
-    posts = q.order_by(Post.id.desc()).limit(limit).all()
+    posts = q.order_by(Post.id.desc()).limit(limit + REBLOG_FALLOFF + 20).all()
 
     filter_ctx = _load_user_filters(db, user)
     filter_ctx["boost_hidden_ids"] = set(filter_ctx["boost_hidden_ids"]) | hidden_boost_ids
     posts = _timeline_filter(
         posts, db, user, "list", member_ids, filter_ctx,
     )
+    posts = _apply_boost_falloff(posts)[:limit]
 
     post_ids = [p.id for p in posts]
     _liked_ids = {r[0] for r in db.query(Like.post_id).filter(

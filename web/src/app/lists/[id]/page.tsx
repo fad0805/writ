@@ -11,6 +11,7 @@ import ListMembersModal from "@/components/ListMembersModal";
 import { injectEmojis } from "@/lib/emojis";
 import { onTimelineStream } from "@/lib/timelineStream";
 import { mergeStreamUpdate, normalizeIncomingBoost, type StreamPostData } from "@/components/deck/helpers";
+import { hasRecentTimelineDuplicate } from "@/lib/timeline";
 
 const LIMIT = 20;
 
@@ -106,7 +107,7 @@ export default function ListTimelinePage() {
         if (deleted.has(data.id)) return;
         const post = normalizeIncomingBoost(data, user.id);
         setPosts((prev) =>
-          prev.some((existing) => existing.id === post.id)
+          prev.some((existing) => existing.id === post.id) || hasRecentTimelineDuplicate(prev, post)
             ? prev
             : [post, ...prev].slice(0, 200),
         );
