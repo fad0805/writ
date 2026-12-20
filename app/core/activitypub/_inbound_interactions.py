@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from app.config.settings import BASE_URL
 from app.core.activitypub._emoji import _background_import_emoji, _process_emoji_tags
 from app.core.activitypub._fetch import _fetch_remote_post, _resolve_actor
+from app.core.activitypub._fetch_post import _extract_poll_data
 from app.core.activitypub._inbound_common import (
     _broadcast_emoji_list,
     _build_reactions,
@@ -737,26 +738,18 @@ def _handle_update(activity: dict) -> tuple[int, str]:
                         post.summary = object_data.get("summary", "")
                     if "sensitive" in object_data:
                         post.is_sensitive = bool(object_data.get("sensitive"))
-                    # Update poll data
-                    if post.poll_data:
-                        one_of = object_data.get("oneOf") or object_data.get("anyOf") or []
-                        if isinstance(one_of, list):
-                            new_options = []
-                            for opt in one_of:
-                                if isinstance(opt, dict) and opt.get("name"):
-                                    replies = opt.get("replies", {})
-                                    votes_count = 0
-                                    if isinstance(replies, dict):
-                                        votes_count = replies.get("totalItems", 0)
-                                    new_options.append({"text": opt["name"], "votes_count": votes_count})
-                            if new_options:
-                                old_options = post.poll_data.get("options", [])
-                                text_to_old = {o.get("text", ""): o for o in old_options}
-                                for new_opt in new_options:
-                                    old = text_to_old.get(new_opt["text"])
-                                    if old:
-                                        new_opt["votes_count"] = max(new_opt.get("votes_count", 0), old.get("votes_count", 0))
-                                post.poll_data = {**post.poll_data, "options": new_options}
+                    # Update (or backfill) poll data
+                    new_poll = _extract_poll_data(object_data)
+                    if new_poll:
+                        if post.poll_data:
+                            old_by_text = {o.get("text", ""): o for o in post.poll_data.get("options", [])}
+                            for new_opt in new_poll["options"]:
+                                old = old_by_text.get(new_opt["text"])
+                                if old:
+                                    new_opt["votes_count"] = max(new_opt.get("votes_count", 0), old.get("votes_count", 0))
+                            if not new_poll.get("expires_at"):
+                                new_poll["expires_at"] = post.poll_data.get("expires_at", "")
+                        post.poll_data = new_poll
                     if (post.content or "") != old_content or (post.summary or "") != old_summary \
                             or (post.visibility or "public") != old_visibility \
                             or bool(post.is_sensitive) != old_is_sensitive:

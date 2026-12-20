@@ -69,6 +69,25 @@ def _post_url_candidates(url: str) -> list[str]:
 
 
 
+def _extract_poll_data(obj) -> dict | None:
+    """Extract WRIT poll_data from an ActivityPub Question object."""
+    if not isinstance(obj, dict) or obj.get("type") != "Question":
+        return None
+    options = []
+    one_of = obj.get("oneOf") or obj.get("anyOf") or []
+    if isinstance(one_of, list):
+        for opt in one_of:
+            if isinstance(opt, dict) and opt.get("name"):
+                replies = opt.get("replies", {})
+                votes_count = 0
+                if isinstance(replies, dict):
+                    votes_count = replies.get("totalItems", 0)
+                options.append({"text": opt["name"], "votes_count": votes_count})
+    if not options:
+        return None
+    return {"options": options, "expires_at": obj.get("endTime") or ""}
+
+
 def _extract_quote_url(obj, content=""):
     """AP Note 객체에서 인용(quote) 대상 URL을 추출한다.
 
@@ -300,6 +319,7 @@ def _fetch_remote_post(url: str, signer: User, session, _depth=0, refresh_existi
         raw_content = raw_content[:65536]
     content = process_post_content(_sanitize_html(raw_content), obj)
     summary = obj.get("summary", "")
+    poll_data = _extract_poll_data(obj)
 
     to = obj.get("to", [])
     if isinstance(to, str):
@@ -451,6 +471,14 @@ def _fetch_remote_post(url: str, signer: User, session, _depth=0, refresh_existi
         existing.media_attachments = media_list if media_list else None
         existing.is_sensitive = new_is_sensitive
         existing.tag_list = hashtag_list
+        if poll_data:
+            if existing.poll_data:
+                old_by_text = {o.get("text", ""): o for o in existing.poll_data.get("options", [])}
+                for new_opt in poll_data["options"]:
+                    old = old_by_text.get(new_opt["text"])
+                    if old:
+                        new_opt["votes_count"] = max(new_opt.get("votes_count", 0), old.get("votes_count", 0))
+            existing.poll_data = poll_data
         if old_content != content or old_summary != (existing.summary or "") \
                 or old_visibility != vis or old_is_sensitive != new_is_sensitive:
             _updated = obj.get("updated")
@@ -494,6 +522,7 @@ def _fetch_remote_post(url: str, signer: User, session, _depth=0, refresh_existi
         media_attachments=media_list if media_list else None,
         is_sensitive=obj.get("sensitive", False) or _att_has_sensitive,
         tag_list=hashtag_list,
+        poll_data=poll_data,
     )
     published = obj.get("published", "")
     if published:
