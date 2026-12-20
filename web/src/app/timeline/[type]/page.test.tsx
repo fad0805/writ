@@ -55,13 +55,14 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 vi.mock("@/components/PostCard", async () => {
   const React = await import("react");
-  const MockPostCard = ({ post }: {
+  const MockPostCard = ({ post, selected }: {
     post: {
       id: number;
       author?: { id: number; avatar: string };
       my_vote?: number | null;
       poll_data?: { options: { votes_count: number }[] } | null;
     };
+    selected?: boolean;
   }) => {
     h.renders.push(post.id);
     h.avatars.push({ id: post.id, authorId: post.author?.id ?? 0, avatar: post.author?.avatar ?? "" });
@@ -72,6 +73,7 @@ vi.mock("@/components/PostCard", async () => {
         "data-testid": "pc",
         "data-my-vote": post.my_vote ?? "",
         "data-poll-count": pollCount,
+        "data-selected": selected ? "true" : "false",
       },
       String(post.id),
     );
@@ -170,6 +172,7 @@ function seedTimelineCache(entries: Record<string, { posts: PostData[]; hasMore?
 }
 
 beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
   MockEventSource.instances = [];
   h.renders.length = 0;
   h.avatars.length = 0;
@@ -464,6 +467,40 @@ describe("TimelinePage", () => {
 
     await waitFor(() => expect(screen.getAllByTestId("pc").map((c) => c.textContent)).toEqual(["2", "1"]));
     expect(api.timeline).toHaveBeenCalledTimes(2);
+  });
+
+  it("clears the keyboard-selected post when a modal opens", async () => {
+    vi.mocked(api.timeline).mockResolvedValueOnce({
+      posts: [makePost(1), makePost(2)],
+      has_more: false,
+      cursor: null,
+      timeline_type: "home",
+    });
+    render(<TimelinePage />);
+    const cards = await screen.findAllByTestId("pc");
+
+    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "j" })); });
+    await waitFor(() => expect(cards[0]).toHaveAttribute("data-selected", "true"));
+
+    let modal: HTMLDivElement | null = null;
+    act(() => {
+      modal = document.createElement("div");
+      modal.className = "reply-modal-backdrop active";
+      document.body.appendChild(modal);
+    });
+    await waitFor(() => expect(cards[0]).toHaveAttribute("data-selected", "false"));
+
+    act(() => { modal?.remove(); });
+
+    // 클래스 토글로 열리는 모달(예: 단축키 도움말)도 감지한다.
+    const help = document.createElement("div");
+    help.className = "shortcut-help-backdrop";
+    document.body.appendChild(help);
+    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "j" })); });
+    await waitFor(() => expect(cards[0]).toHaveAttribute("data-selected", "true"));
+    act(() => { help.classList.add("active"); });
+    await waitFor(() => expect(cards[0]).toHaveAttribute("data-selected", "false"));
+    act(() => { help.remove(); });
   });
 
   it("revalidates the timeline after returning from a long hidden tab", async () => {

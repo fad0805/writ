@@ -30,6 +30,16 @@ const TAB_KEYS = ["home", "social", "local", "federated"];
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const CACHE_STORAGE_KEY = "writ:tl-cache:v3";
 
+// 타임라인 위에 새 모달이 뜨면 키보드로 선택해 둔 포스트 강조를 해제한다.
+// globals.css의 모달 오버레이 선택자와 동일하게 맞춘다.
+const MODAL_SELECTOR = [
+  ".reply-modal-backdrop.active",
+  ".shortcut-help-backdrop.active",
+  ".mobile-composer-overlay",
+  ".mobile-more-overlay",
+  ".modal-overlay",
+].join(", ");
+
 interface TimelineCacheEntry {
   posts: PostData[];
   hasMore: boolean;
@@ -510,6 +520,35 @@ export default function TimelinePage() {
     };
     document.addEventListener("focusin", handler);
     return () => document.removeEventListener("focusin", handler);
+  }, []);
+
+  useEffect(() => {
+    const isModal = (node: Node | null): boolean => {
+      if (node instanceof Element) {
+        if (node.matches(MODAL_SELECTOR)) return true;
+        return !!node.querySelector(MODAL_SELECTOR);
+      }
+      return false;
+    };
+    const observer = new MutationObserver((records) => {
+      const modalAppeared = records.some((record) => {
+        if (record.type === "attributes") {
+          return record.target instanceof Element && record.target.matches(MODAL_SELECTOR);
+        }
+        if (record.type === "childList") {
+          return Array.from(record.addedNodes).some(isModal);
+        }
+        return false;
+      });
+      if (modalAppeared) setSelectedId(null);
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
