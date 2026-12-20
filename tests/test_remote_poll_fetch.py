@@ -123,3 +123,28 @@ def test_handle_update_backfills_poll_data(make_user):
         assert post.poll_data is not None
         assert [o["text"] for o in post.poll_data["options"]] == ["Option A", "Option B"]
         assert post.poll_data["expires_at"] == "2027-01-01T00:00:00Z"
+
+
+def test_fetch_post_endpoint_accepts_question(client, auth_cookie, monkeypatch):
+    _user, cookie = auth_cookie("fetcher")
+    import app.routes.api._resolve as resolve
+
+    question = _question()
+    captured = {}
+
+    monkeypatch.setattr(resolve, "_ap_fetch", lambda url, user: question)
+
+    def _fake_save(obj, user):
+        captured["obj"] = obj
+        return {"id": 1, "poll_data": {"options": [{"text": "Option A", "votes_count": 4}]}}
+
+    monkeypatch.setattr(resolve, "_fetch_and_save_ap_object", _fake_save)
+
+    r = client.post(
+        "/api/fetch-post",
+        data={"url": "https://remote.example/notes/poll1"},
+        cookies=cookie,
+    )
+    assert r.status_code == 200
+    assert captured["obj"]["type"] == "Question"
+    assert r.json()["poll_data"]["options"][0]["text"] == "Option A"

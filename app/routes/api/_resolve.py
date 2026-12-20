@@ -214,8 +214,8 @@ def api_fetch_post(request: Request, url: str = Form(...)):
             if actor:
                 return {"type": "user", "redirect": f"/@{actor.username}"}
         raise HTTPException(status_code=400, detail="Cannot resolve actor")
-    if obj_type not in ("Note", "Article"):
-        raise HTTPException(status_code=400, detail=f"Not a Note/Article (type={obj_type})")
+    if obj_type not in ("Note", "Article", "Question"):
+        raise HTTPException(status_code=400, detail=f"Not a Note/Article/Question (type={obj_type})")
 
     result = _fetch_and_save_ap_object(obj, user)
     if not result:
