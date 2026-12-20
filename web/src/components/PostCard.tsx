@@ -391,11 +391,11 @@ const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onRepl
   })();
 
   const postHref = post.boost_of_id
-    ? (post.number ? `/@${post.author.username}/${post.number}` : `/post/${post.boost_of_id}`)
-    : (post.number ? `/@${post.author.username}/${post.number}` : `/post/${post.id}`);
+    ? (post.number ? `/@${post.author?.username}/${post.number}` : `/post/${post.boost_of_id}`)
+    : (post.number ? `/@${post.author?.username}/${post.number}` : `/post/${post.id}`);
 
   // 상세 페이지(current)에서 리모트 글의 작성시간을 누르면 원본(리모트) 링크로 이동
-  const remoteOriginalLink = !!(post.author.is_remote && remoteUrl && (current || remoteOriginalNewTab));
+  const remoteOriginalLink = !!(post.author?.is_remote && remoteUrl && (current || remoteOriginalNewTab));
   const timeHref = remoteOriginalLink ? remoteUrl : postHref;
   // 덱 상세에서는 원본 페이지를 새 탭으로 연다.
   const timeHrefExternal = remoteOriginalLink && !!remoteOriginalNewTab;
@@ -456,7 +456,7 @@ const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onRepl
     onUpdate?.(post, updated);
   }, [onUpdate, post]);
 
-  if (!post || !post.author) return null;
+  if (!post || !post.author || post.is_deleted) return null;
 
   const postSensitive = post.is_sensitive || post.author.is_sensitive || !!post.summary;
   const mediaGallery = (sensitive: boolean) => (

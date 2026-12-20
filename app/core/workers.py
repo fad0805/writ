@@ -33,6 +33,7 @@ from app.models import (
     User,
     Vote,
 )
+from app.utils.boost_cleanup import delete_boost_pointers
 from app.utils.crypto import decrypt_key, sign_string
 from app.utils.log import log_admin_action
 from app.utils.media_refs import (
@@ -310,9 +311,7 @@ def _run_auto_delete_once() -> int:
                     s.query(Boost).filter(Boost.post_id == post.id).delete()
                     s.query(Bookmark).filter(Bookmark.post_id == post.id).delete()
                     s.query(Vote).filter(Vote.post_id == post.id).delete()
-                    s.query(Post).filter(Post.boost_of_id == post.id).update(
-                        {Post.boost_of_id: None}, synchronize_session=False
-                    )
+                    delete_boost_pointers(s, post.id)
 
                     ap_id = post.ap_id or ""
                     if ap_id and ap_id.startswith("http"):

@@ -19,6 +19,7 @@ from app.db.database import get_session
 from app.db.mention_resolver import resolve_handles_to_ids
 from app.models import Bookmark, Boost, Like, Notification, Post, PostEdit, User, Vote
 from app.serializers import _post_json
+from app.utils.boost_cleanup import delete_boost_pointers
 from app.utils.content_parser import extract_mentions, process_post_content
 from app.utils.datetime import _fmt_dt
 from app.utils.filter import _load_user_filters
@@ -373,6 +374,8 @@ def _do_delete_post(s, post, user, cascade=True, keep_media=False):
     post.poll_data = None
     post.link_preview = None
     post.is_deleted = True
+    boost_pointer_ids = delete_boost_pointers(s, post.id)
+    s.query(Boost).filter(Boost.post_id == post.id).delete(synchronize_session=False)
     s.query(Notification).filter_by(post_id=post.id).delete()
     broadcast_refresh_notifs(post.author_id)
     s.flush()
@@ -408,6 +411,8 @@ def _do_delete_post(s, post, user, cascade=True, keep_media=False):
 
     try:
         broadcast_delete(post.id)
+        for _pid in boost_pointer_ids:
+            broadcast_delete(_pid)
         for _aid in _cascade_authors:
             broadcast_refresh_notifs(_aid)
     except Exception:

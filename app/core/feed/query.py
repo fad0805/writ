@@ -1,7 +1,7 @@
 """Feed DB query and paginated filtering."""
 import logging
 
-from sqlalchemy import and_, desc, or_
+from sqlalchemy import and_, desc, or_, select
 from sqlalchemy.orm import Load, Session
 
 from app.models import Post, Tag
@@ -56,6 +56,8 @@ def query_feed_posts(
         return q.offset(offset).limit(fetch_size)
 
     posts = []
+    alive_post_ids = select(Post.id).where(Post.is_deleted == False)
+    boost_alive = or_(Post.boost_of_id.is_(None), Post.boost_of_id.in_(alive_post_ids))
     if tl_type != 'social':
         if visible_user_ids is not None:
             owned_posts = and_(
@@ -69,17 +71,20 @@ def query_feed_posts(
             if tl_type == 'home' and followed_tag_ids:
                 q = session.query(Post).options(*base_opts).filter(
                     Post.is_deleted == False,
+                    boost_alive,
                     or_(owned_posts, _followed_tag_condition(followed_tag_ids)),
                 )
             else:
                 q = session.query(Post).options(*base_opts).filter(
                     Post.is_deleted == False,
+                    boost_alive,
                     owned_posts,
                 )
             visible_posts = _apply_paging(q).all()
         else:
             q = session.query(Post).options(*base_opts).filter(
                 Post.is_deleted == False,
+                boost_alive,
                 Post.visibility.in_(visibility),
             )
             visible_posts = _apply_paging(q).all()
@@ -96,6 +101,7 @@ def query_feed_posts(
         local_public_ids = (local_ids or set()) - (visible_user_ids or set())
         q = session.query(Post).options(*base_opts).filter(
             Post.is_deleted == False,
+            boost_alive,
         )
         allowed_ids = (visible_user_ids or set()) | local_public_ids
         parent_ok = or_(

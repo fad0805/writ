@@ -3,7 +3,8 @@ from fastapi.responses import JSONResponse
 
 from app.core.permissions import require_permission
 from app.db.database import get_session
-from app.models import Post, User
+from app.models import Boost, Post, User
+from app.utils.boost_cleanup import delete_boost_pointers
 from app.utils.log import log_admin_action
 
 router = APIRouter()
@@ -39,6 +40,8 @@ def admin_delete_post(request: Request, post_id: int):
         if not post:
             raise HTTPException(status_code=404, detail="Post not found")
         post.is_deleted = True
+        delete_boost_pointers(session, post.id)
+        session.query(Boost).filter(Boost.post_id == post.id).delete(synchronize_session=False)
         session.commit()
 
     ip = request.client.host if request.client else ""

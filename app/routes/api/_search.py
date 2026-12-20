@@ -3,7 +3,7 @@ import contextlib
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Query, Request
-from sqlalchemy import and_, desc, or_
+from sqlalchemy import and_, desc, or_, select
 from sqlalchemy.orm import selectinload
 
 from app.core.auth import get_current_user
@@ -64,6 +64,7 @@ def api_explore(request: Request, limit: int = Query(20, le=100), offset: int = 
     with get_session() as s:
         # 1. 포스트 메인 쿼리
         local_ids = s.query(User.id).filter_by(is_remote=False).subquery()
+        alive_post_ids = select(Post.id).where(Post.is_deleted == False)
         posts = s.query(Post).options(
             selectinload(Post.author)
         ).filter(
@@ -71,6 +72,7 @@ def api_explore(request: Request, limit: int = Query(20, le=100), offset: int = 
             Post.visibility == "public",
             Post.is_deleted == False,
             Post.in_reply_to_id == None,
+            or_(Post.boost_of_id.is_(None), Post.boost_of_id.in_(alive_post_ids)),
             Post.author.has(User.is_suspended == False),
             Post.author.has(User.is_deactivated == False),
         ).order_by(

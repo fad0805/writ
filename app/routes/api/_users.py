@@ -142,6 +142,7 @@ def api_get_profile(request: Request, username: str, offset: int = 0, limit: int
         boost_subq = select(Boost.created_at).where(
             Boost.user_id == profile.id, Boost.post_id == Post.id
         ).correlate(Post).scalar_subquery()
+        alive_post_ids = select(Post.id).where(Post.is_deleted == False)
         posts = s.query(Post).options(
             selectinload(Post.author),
             selectinload(Post.parent),
@@ -151,6 +152,7 @@ def api_get_profile(request: Request, username: str, offset: int = 0, limit: int
                 Post.id.in_(boosted_ids),
             ),
             Post.is_deleted == False,
+            or_(Post.boost_of_id.is_(None), Post.boost_of_id.in_(alive_post_ids)),
         ).order_by(
             desc(func.coalesce(boost_subq, Post.created_at))
         ).offset(offset).limit(limit + 1).all()

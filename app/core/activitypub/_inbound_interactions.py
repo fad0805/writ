@@ -49,6 +49,7 @@ from app.models import (
     Vote,
 )
 from app.utils.alias import actor_urls_include
+from app.utils.boost_cleanup import delete_boost_pointers
 from app.utils.content_parser import _sanitize_html, process_post_content
 from app.utils.crypto import generate_keypair
 from app.utils.datetime import _parse_ap_datetime
@@ -834,10 +835,14 @@ def _handle_delete(activity: dict) -> tuple[int, str]:
                 return (403, "Actor does not own this post")
             _del_author_id = post.author_id
             post.is_deleted = True
+            boost_pointer_ids = delete_boost_pointers(session, post.id)
+            session.query(Boost).filter(Boost.post_id == post.id).delete(synchronize_session=False)
             session.query(Notification).filter_by(post_id=post.id).delete()
             session.commit()
             try:
                 broadcast_delete(post.id)
+                for _pid in boost_pointer_ids:
+                    broadcast_delete(_pid)
                 broadcast_refresh_notifs(_del_author_id)
             except Exception:
                 pass
