@@ -65,6 +65,7 @@ import {
   FaPen,
   FaShield,
   FaStar,
+  FaTag,
   FaThumbtack,
   FaUser,
 } from "react-icons/fa6";
@@ -110,6 +111,7 @@ const ICONS: Record<string, IconType> = {
   search: FiSearch,
   check: FiCheck,
   tag: FiTag,
+  tag_solid: FaTag,
   mute: FiVolumeX,
   block: FiSlash,
   ban: FaBan,

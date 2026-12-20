@@ -330,7 +330,7 @@ export default function Sidebar({ deckCollapsed = false, onToggleDeckCollapse }:
           {showUnreadNotifs && <span className="notif-dot" />}
         </NavItem>
         <NavItem href="/tags/followed" active={isActive("/tags/followed")}>
-          <Icon name="tag" /> 팔로우 태그
+          <Icon name="tag_solid" /> 팔로우 태그
         </NavItem>
         <li className="nav-divider" />
         <NavItem href="/explore" active={isActive("/explore")}>
