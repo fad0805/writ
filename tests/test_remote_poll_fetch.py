@@ -97,6 +97,35 @@ def test_fetch_remote_question_backfills_existing_poll(make_user, monkeypatch):
         assert post.poll_data["options"][1] == {"text": "Option B", "votes_count": 6}
 
 
+def test_fetch_remote_question_restores_deleted_post(make_user, monkeypatch):
+    remote = _make_remote_user(make_user)
+    with get_session() as s:
+        post = Post(
+            author_id=remote.id,
+            content="",
+            summary="",
+            visibility="public",
+            ap_id=POST_URL,
+            is_deleted=True,
+        )
+        s.add(post)
+        s.commit()
+        post_id = post.id
+
+    monkeypatch.setattr(fetch_post, "validated_get", lambda url, **kw: _FakeResponse(_question()))
+    monkeypatch.setattr(fetch_post, "_resolve_actor", lambda url, **kw: remote)
+
+    signer = make_user("local_signer")
+    with get_session() as s:
+        post = fetch_post._fetch_remote_post(POST_URL, signer, s, refresh_existing=False)
+        s.commit()
+        assert post is not None and post.id == post_id
+        assert post.is_deleted is False
+        assert "친구랑" in post.content
+        assert post.poll_data is not None
+        assert [o["text"] for o in post.poll_data["options"]] == ["Option A", "Option B"]
+
+
 def test_handle_update_backfills_poll_data(make_user):
     remote = _make_remote_user(make_user)
     with get_session() as s:

@@ -274,14 +274,13 @@ def _fetch_remote_post(url: str, signer: User, session, _depth=0, refresh_existi
         logger.warning("[FETCH-POST] id domain mismatch: requested %s, response claims %s", req_domain, resp_domain)
         return None
     existing = session.query(Post).filter_by(ap_id=ap_id).first()
-    if existing:
-        if existing.is_deleted:
-            logger.debug("[FETCH-POST] existing post is deleted id=%s ap_id=%s", existing.id, ap_id)
-            return existing
+    if existing and not existing.is_deleted:
         if not refresh_existing:
             logger.debug("[FETCH-POST] existing post id=%s ap_id=%s (no refresh)", existing.id, ap_id)
             return existing
         logger.debug("[FETCH-POST] existing post id=%s ap_id=%s (refresh requested)", existing.id, ap_id)
+    elif existing and existing.is_deleted:
+        logger.debug("[FETCH-POST] restoring deleted post id=%s ap_id=%s", existing.id, ap_id)
 
     attributed_to = obj.get("attributedTo", "")
     if isinstance(attributed_to, list):
@@ -303,7 +302,7 @@ def _fetch_remote_post(url: str, signer: User, session, _depth=0, refresh_existi
         return None
 
     # A refresh must never change ownership of an existing AP id.
-    if existing and not existing.is_deleted and existing.author_id != author.id:
+    if existing and existing.author_id != author.id:
         logger.warning(
             "[FETCH-POST] attributedTo mismatch for existing post id=%s: db=%s remote=%s",
             existing.id, existing.author_id, author.id,
@@ -453,12 +452,14 @@ def _fetch_remote_post(url: str, signer: User, session, _depth=0, refresh_existi
             media_list.append({"url": cached, "type": mtype})
 
     # 💡 Post 모델 생성 시 quote_id (또는 모델 설계에 맞춘 인용 필드명) 채워넣기
-    if existing and not existing.is_deleted:
-        old_content = existing.content
+    if existing:
+        restoring_deleted = bool(existing.is_deleted)
+        old_content = "" if restoring_deleted else existing.content
         old_summary = existing.summary or ""
         old_visibility = existing.visibility
         old_is_sensitive = bool(existing.is_sensitive)
         new_is_sensitive = bool(obj.get("sensitive", False) or _att_has_sensitive)
+        existing.is_deleted = False
         existing.content = content
         existing.summary = summary
         existing.visibility = vis
@@ -479,8 +480,9 @@ def _fetch_remote_post(url: str, signer: User, session, _depth=0, refresh_existi
                     if old:
                         new_opt["votes_count"] = max(new_opt.get("votes_count", 0), old.get("votes_count", 0))
             existing.poll_data = poll_data
-        if old_content != content or old_summary != (existing.summary or "") \
-                or old_visibility != vis or old_is_sensitive != new_is_sensitive:
+        if not restoring_deleted and (
+                old_content != content or old_summary != (existing.summary or "")
+                or old_visibility != vis or old_is_sensitive != new_is_sensitive):
             _updated = obj.get("updated")
             _edited_at = None
             if isinstance(_updated, str) and _updated:
@@ -500,6 +502,8 @@ def _fetch_remote_post(url: str, signer: User, session, _depth=0, refresh_existi
                 {"visibility": vis}, synchronize_session=False
             )
         session.flush()
+        if restoring_deleted:
+            logger.info("[REMOTE-RESTORE] restored deleted post id=%s ap_id=%s", existing.id, ap_id)
         if old_content != content or old_summary != existing.summary or old_visibility != vis:
             logger.info(
                 "[REMOTE-EDIT] refreshed post id=%s ap_id=%s visibility=%s",
