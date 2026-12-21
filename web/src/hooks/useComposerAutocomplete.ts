@@ -22,7 +22,7 @@ export function useComposerAutocomplete(params: {
   const searchEmojis = useCallback(async (q: string) => {
     const all = await getCustomEmojis();
     const lq = q.toLowerCase();
-    return all.filter(e => e.category !== "remote" && (e.keyword.startsWith(lq) || (e.aliases || []).some(a => a.startsWith(lq))));
+    return all.filter(e => e.category !== "remote" && (e.keyword.toLowerCase().includes(lq) || (e.aliases || []).some(a => a.toLowerCase().includes(lq))));
   }, []);
   const searchHashtags = useCallback(async (q: string) => {
     const res = await fetch(`/api/search/tags?q=${encodeURIComponent(q)}`, { credentials: "include" });
@@ -34,6 +34,7 @@ export function useComposerAutocomplete(params: {
   }, []);
 
   const {
+    start: emojiStart,
     query: emojiQuery,
     results: emojiResults,
     idx: emojiIdx,
@@ -232,7 +233,7 @@ export function useComposerAutocomplete(params: {
 
   // Close emoji picker on scroll/resize/click-outside/Escape
   useEffect(() => {
-    if (!emojiQuery) return;
+    if (emojiStart === -1) return;
     const close = () => setEmojiResults([]);
     const keyHandler = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
     window.addEventListener("scroll", close, true);
@@ -249,7 +250,7 @@ export function useComposerAutocomplete(params: {
       document.removeEventListener("keydown", keyHandler);
       document.removeEventListener("click", clickHandler);
     };
-  }, [emojiQuery, setEmojiResults]);
+  }, [emojiStart, setEmojiResults]);
 
   const insertEmoji = (emo: CustomEmoji) => emojiInsert(emo.keyword, ": ");
 

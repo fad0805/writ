@@ -64,22 +64,40 @@ export function injectEmojis(list: CustomEmojiRaw[]) {
 let cache: CustomEmoji[] | null = null;
 let fetchPromise: Promise<CustomEmoji[]> | null = null;
 let cacheTs = 0;
+// injectEmojis는 원격 글의 이모지만 먼저 캐시에 넣을 수 있다. 이 상태를
+// "전체 목록 로드 완료"로 취급하면 로컬 커스텀 이모지가 영원히 누락된다.
+let cacheLoaded = false;
+
+function mergeInjectedEmojis(base: CustomEmoji[], extra: CustomEmoji[] | null | undefined): CustomEmoji[] {
+  if (!Array.isArray(extra) || extra.length === 0) return base;
+  const known = new Set(base.map((e) => e.keyword));
+  for (const e of extra) {
+    if (e && e.keyword && e.url && !known.has(e.keyword)) {
+      base.push({ ...e, category: e.category || "remote" });
+      known.add(e.keyword);
+    }
+  }
+  return base;
+}
 
 export async function getCustomEmojis(): Promise<CustomEmoji[]> {
-  // 메모리 캐시가 있으면 localStorage를 다시 읽지 않는다. PostCard가 여러 장
-  // 마운트될 때 큰 JSON 문자열을 카드마다 getItem하는 비용을 막는다.
-  if (cache !== null) return cache;
+  // 메모리 캐시가 전체 목록까지 로드된 경우에만 localStorage를 다시 읽지 않는다.
+  // PostCard가 여러 장 마운트될 때 큰 JSON 문자열을 카드마다 getItem하는 비용을 막는다.
+  if (cache !== null && cacheLoaded) return cache;
   const storedTs = parseInt(storageGet("emoji_cache_ts") || "0", 10);
   const stored = storageGet("emoji_cache");
   if (storedTs > cacheTs && stored) {
     try {
       const parsed: CustomEmoji[] = JSON.parse(stored);
-      cache = parsed;
+      const prev = cache || (typeof window !== "undefined" ? window.__emojiCache : undefined);
+      cache = mergeInjectedEmojis(parsed, prev);
       cacheTs = storedTs;
-      return parsed;
+      cacheLoaded = true;
+      if (typeof window !== "undefined") window.__emojiCache = cache;
+      return cache;
     } catch {}
   }
-  if (cache !== null) return cache;
+  if (cache !== null && cacheLoaded) return cache;
   if (fetchPromise) return fetchPromise;
   fetchPromise = (async () => {
     let server: CustomEmoji[] = [];
@@ -92,17 +110,10 @@ export async function getCustomEmojis(): Promise<CustomEmoji[]> {
     } catch {}
     // 서버 목록으로 덮어쓰면 injectEmojis로 주입된 원격 이모지가 사라져
     // 표시 이름 이모지가 렌더링됐다 풀렸다 하는 문제가 생김. 원격 이모지를 보존한다.
-    const prev = window.__emojiCache;
-    cache = server;
-    if (Array.isArray(prev) && prev.length) {
-      const known = new Set(cache.map(e => e.keyword));
-      for (const e of prev) {
-        if (e && e.keyword && e.url && !known.has(e.keyword)) {
-          cache.push({ ...e, category: e.category || "remote" });
-        }
-      }
-    }
+    const prev = cache || (typeof window !== "undefined" ? window.__emojiCache : undefined);
+    cache = mergeInjectedEmojis(server, prev);
     if (typeof window !== "undefined") window.__emojiCache = cache;
+    cacheLoaded = true;
     fetchPromise = null;
     cacheTs = Date.now();
     storageSet("emoji_cache", JSON.stringify(cache));
@@ -114,6 +125,7 @@ export async function getCustomEmojis(): Promise<CustomEmoji[]> {
 
 export function invalidateEmojiCache() {
   cache = null;
+  cacheLoaded = false;
   fetchPromise = null;
   storageRemove("emoji_cache");
   storageSet("emoji_cache_ts", Date.now().toString());

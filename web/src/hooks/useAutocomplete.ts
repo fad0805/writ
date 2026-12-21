@@ -36,30 +36,24 @@ export function useInlineAutocomplete<T>({
     searchRef.current = search;
   });
 
-  const queryRef = useRef("");
-  const hadQueryRef = useRef(false);
-
   useEffect(() => {
-    if (queryRef.current !== query) {
-      queryRef.current = query;
-      if (hadQueryRef.current !== !!query) {
-        hadQueryRef.current = !!query;
-        setResults([]);
+    if (start === -1 || !query) return;
+    let alive = true;
+    const t = setTimeout(async () => {
+      try {
+        const res = await searchRef.current(query);
+        if (!alive) return;
+        setResults(res);
+        setIdx(0);
+      } catch {
+        if (alive) setResults([]);
       }
-      if (query) {
-        const t = setTimeout(async () => {
-          try {
-            const res = await searchRef.current(query);
-            setResults(res);
-            setIdx(0);
-          } catch {
-            setResults([]);
-          }
-        }, 100);
-        return () => clearTimeout(t);
-      }
-    }
-  }, [query]);
+    }, 100);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [query, start]);
 
   const detect = useCallback(
     (val: string, cursor: number) => {

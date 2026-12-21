@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderCustomEmojis, renderCustomEmojisWithOverrides, renderReaction } from "@/lib/emojis";
 import type { CustomEmoji } from "@/lib/emojis";
 
@@ -75,5 +75,51 @@ describe("renderReaction", () => {
   it("escapes HTML in the reaction text", () => {
     expect(renderReaction("<script>", emojis)).not.toContain("<script>");
     expect(renderReaction("<script>", emojis)).toContain("&lt;script&gt;");
+  });
+});
+
+describe("getCustomEmojis after injectEmojis", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    localStorage.clear();
+    delete window.__emojiCache;
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("still loads local emojis when a remote emoji was injected first", async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        emojis: [{ id: 1, keyword: "local_blob", file_name: "local_blob.png", url: "/emojis/local/local_blob.png", aliases: [], category: "기본" }],
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const mod = await import("@/lib/emojis");
+    mod.injectEmojis([{ keyword: "remote_blob", file_name: "remote_blob.png", url: "https://remote.test/remote_blob.png", aliases: [] }]);
+
+    const list = await mod.getCustomEmojis();
+    expect(list.map((e) => e.keyword)).toEqual(["local_blob", "remote_blob"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await mod.getCustomEmojis();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("merges injected remote emojis into the localStorage cache instead of only returning them", async () => {
+    localStorage.setItem("emoji_cache", JSON.stringify([
+      { id: 2, keyword: "cached_local", file_name: "cached_local.png", url: "/emojis/local/cached_local.png", aliases: [], category: "기본" },
+    ]));
+    localStorage.setItem("emoji_cache_ts", String(Date.now() + 1000));
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const mod = await import("@/lib/emojis");
+    mod.injectEmojis([{ keyword: "remote_blob", file_name: "remote_blob.png", url: "https://remote.test/remote_blob.png", aliases: [] }]);
+
+    const list = await mod.getCustomEmojis();
+    expect(list.map((e) => e.keyword)).toEqual(["cached_local", "remote_blob"]);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
