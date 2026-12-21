@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { api, type PostData } from "@/lib/api";
 import { applyLike } from "@/lib/timeline";
+import { hasOpenModal } from "@/lib/useClearSelectionOnModal";
 
 export function isShortcutBlocked(event: KeyboardEvent): boolean {
   if (event.metaKey || event.ctrlKey || event.altKey) return true;
@@ -28,11 +29,7 @@ export function isShortcutBlocked(event: KeyboardEvent): boolean {
   ) {
     return true;
   }
-  return (
-    document.querySelector(
-      ".modal-overlay, .reply-modal-backdrop.active, .shortcut-help-backdrop.active",
-    ) !== null
-  );
+  return hasOpenModal();
 }
 
 export function useDeckPostShortcuts({

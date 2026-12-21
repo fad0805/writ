@@ -37,6 +37,7 @@ import SearchColumn from "@/components/deck/SearchColumn";
 import TagColumn from "@/components/deck/TagColumn";
 import DeckDetailColumn from "@/components/deck/DeckDetailColumn";
 import { isShortcutBlocked } from "@/components/deck/useDeckPostShortcuts";
+import { useClearSelectionOnModal } from "@/lib/useClearSelectionOnModal";
 
 interface OpenDetailOptions {
   originPostId?: number | null;
@@ -223,6 +224,17 @@ export default function DeckPage() {
     },
     [updateDetailState],
   );
+
+  // 모달이 뜨면 목록/상세에서 선택해 둔 포스트 강조를 해제한다.
+  const clearSelectionOnModal = useCallback(() => {
+    const kind = selectedColumnRef.current;
+    if (kind && detailsRef.current[kind]) {
+      clearDetailFocus(kind);
+      return;
+    }
+    setSelectedPostId(null);
+  }, [clearDetailFocus]);
+  useClearSelectionOnModal(clearSelectionOnModal);
 
   const openPostInColumn = useCallback(
     (kind: string, post: PostData, replace = false) => {

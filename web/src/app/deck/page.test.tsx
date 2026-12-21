@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import DeckPage from "@/app/deck/page";
 
 const h = vi.hoisted(() => ({
@@ -361,6 +361,44 @@ describe("DeckPage keyboard shortcuts", () => {
     await waitFor(() =>
       expect(screen.getByText("101")).not.toHaveClass("selected"),
     );
+  });
+
+  it("clears the selected post when a modal opens", async () => {
+    render(<DeckPage />);
+
+    await waitFor(() =>
+      expect(screen.queryAllByTestId(/^posts-/)).toHaveLength(2),
+    );
+
+    fireEvent.keyDown(window, { key: "1" });
+    await waitFor(() =>
+      expect(screen.getByText("101")).toHaveClass("selected"),
+    );
+
+    let modal: HTMLDivElement | null = null;
+    act(() => {
+      modal = document.createElement("div");
+      modal.className = "reply-modal-backdrop active";
+      document.body.appendChild(modal);
+    });
+    await waitFor(() =>
+      expect(screen.getByText("101")).not.toHaveClass("selected"),
+    );
+    act(() => { modal?.remove(); });
+
+    fireEvent.keyDown(window, { key: "j" });
+    await waitFor(() =>
+      expect(screen.getByText("101")).toHaveClass("selected"),
+    );
+
+    const help = document.createElement("div");
+    help.className = "shortcut-help-backdrop";
+    document.body.appendChild(help);
+    act(() => { help.classList.add("active"); });
+    await waitFor(() =>
+      expect(screen.getByText("101")).not.toHaveClass("selected"),
+    );
+    help.remove();
   });
 
   it("moves between posts in the selected column with j/k", async () => {

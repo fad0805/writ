@@ -500,7 +500,22 @@ describe("TimelinePage", () => {
     await waitFor(() => expect(cards[0]).toHaveAttribute("data-selected", "true"));
     act(() => { help.classList.add("active"); });
     await waitFor(() => expect(cards[0]).toHaveAttribute("data-selected", "false"));
+    // 모달이 열려 있는 동안에는 키보드로 다시 선택되지 않는다.
+    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "j" })); });
+    expect(cards[0]).toHaveAttribute("data-selected", "false");
     act(() => { help.remove(); });
+
+    // 닫았다가 다시 모달을 열어도 선택이 해제된다.
+    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "j" })); });
+    await waitFor(() => expect(cards[0]).toHaveAttribute("data-selected", "true"));
+    let reopened: HTMLDivElement | null = null;
+    act(() => {
+      reopened = document.createElement("div");
+      reopened.className = "reply-modal-backdrop active";
+      document.body.appendChild(reopened);
+    });
+    await waitFor(() => expect(cards[0]).toHaveAttribute("data-selected", "false"));
+    act(() => { reopened?.remove(); });
   });
 
   it("revalidates the timeline after returning from a long hidden tab", async () => {
