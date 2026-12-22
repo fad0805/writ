@@ -3838,9 +3838,7 @@ a.remote-server-chip:hover {
 }
 .emoji-img {
   width: auto;
-  height: auto;
-  max-width: 33px;
-  max-height: 33px;
+  height: 33px;
   object-fit: contain;
 }
 
@@ -3875,9 +3873,7 @@ a.remote-server-chip:hover {
 }
 .emoji-img-admin {
   width: auto;
-  height: auto;
-  max-width: 33px;
-  max-height: 33px;
+  height: 33px;
   border-radius: 4px;
   object-fit: contain;
   flex-shrink: 0;
@@ -5262,9 +5258,7 @@ a.remote-server-chip:hover {
 }
 .emoji-autocomplete-img {
   width: auto;
-  height: auto;
-  max-width: 28px;
-  max-height: 28px;
+  height: 28px;
   border-radius: 4px;
   object-fit: contain;
 }
@@ -5282,9 +5276,7 @@ a.remote-server-chip:hover {
 }
 .emoji-edit-preview {
   width: auto;
-  height: auto;
-  max-width: 48px;
-  max-height: 48px;
+  height: 48px;
   border-radius: 6px;
   object-fit: contain;
   flex-shrink: 0;
