@@ -132,17 +132,36 @@ def _parse_emoji_candidates(tags: list) -> list[dict]:
     return candidates
 
 
-def _emoji_exists(keyword: str, domain: str) -> bool:
+# Mastodon처럼 픽셀 면적 상한만 둔다. 가로세로 비율로 거부하지 않는다.
+_MAX_EMOJI_PIXELS = 25_000_000
+_MAX_EMOJI_BYTES = 2 * 1024 * 1024
+
+
+def _existing_emoji(keyword: str, domain: str) -> tuple[str, str] | None:
+    """(file_name, source_url)을 반환한다. 없으면 None."""
     with get_session() as s:
-        return s.query(CustomEmoji.id).filter_by(keyword=keyword, domain=domain).first() is not None
+        row = s.query(CustomEmoji.file_name, CustomEmoji.source_url).filter_by(keyword=keyword, domain=domain).first()
+        if row is None:
+            return None
+        return (row[0] or "", row[1] or "")
+
+
+def _delete_remote_emoji_file(storage, file_name: str) -> None:
+    if not file_name:
+        return
+    with contextlib.suppress(Exception):
+        storage.delete(f"emojis/remote/{file_name}")
+    if not S3_ENABLED:
+        with contextlib.suppress(Exception):
+            os.remove(os.path.join(EMOJI_DIR, "remote", file_name))
 
 
 def _download_emoji(url: str) -> tuple[str, bytes, str] | None:
     """이모지 이미지를 내려받아 저장 가능한 형태로 만든다. DB 세션은 잡지 않는다."""
     if not validate_url(url):
         return None
-    resp = validated_get(url, timeout=15)
-    if resp.status_code != 200:
+    resp = validated_get(url, timeout=15, max_size=_MAX_EMOJI_BYTES)
+    if resp is None or resp.status_code != 200:
         return None
     ext = "png"
     ct = resp.headers.get("content-type", "")
@@ -164,8 +183,8 @@ def _download_emoji(url: str) -> tuple[str, bytes, str] | None:
     tmp = Image.open(io.BytesIO(resp.content))
     w, h = tmp.size
     tmp.close()
-    if h > 0 and w / h > 2.0:
-        logger.debug("Skipping remote emoji with extreme aspect ratio %sx%s: %s", w, h, url)
+    if w <= 0 or h <= 0 or w * h > _MAX_EMOJI_PIXELS:
+        logger.debug("Skipping remote emoji with too many pixels %sx%s: %s", w, h, url)
         return None
 
     if ext in ("gif", "png"):
@@ -207,11 +226,19 @@ def _process_emoji_tags(tags: list) -> int:
     for candidate in candidates:
         keyword = candidate["keyword"]
         domain = candidate["domain"]
-        fail_key = _emoji_fail_key(keyword, domain, candidate["url"])
-        if _emoji_exists(keyword, domain) or _is_recent_emoji_failure(fail_key):
+        url = candidate["url"]
+        fail_key = _emoji_fail_key(keyword, domain, url)
+        existing = _existing_emoji(keyword, domain)
+        if existing is not None:
+            _existing_file, existing_source = existing
+            # Mastodon처럼 URL이 바뀐 경우에만 다시 받아 갱신한다.
+            # URL을 저장하지 않은 기존 행은 과거처럼 건너뛴다.
+            if not existing_source or existing_source == url:
+                continue
+        if _is_recent_emoji_failure(fail_key):
             continue
         try:
-            downloaded = _download_emoji(candidate["url"])
+            downloaded = _download_emoji(url)
             if not downloaded:
                 _remember_emoji_failure(fail_key)
                 continue
@@ -221,20 +248,34 @@ def _process_emoji_tags(tags: list) -> int:
                     f.write(data)
             with contextlib.suppress(Exception):
                 _storage.save(f"emojis/remote/{file_name}", data, content_type)
+            saved = False
+            old_file = ""
             with get_session() as s:
-                if s.query(CustomEmoji.id).filter_by(keyword=keyword, domain=domain).first():
-                    _forget_emoji_failure(fail_key)
-                    continue
-                s.add(CustomEmoji(
-                    keyword=keyword,
-                    file_name=file_name,
-                    category="remote",
-                    aliases=[],
-                    source_url=candidate["url"],
-                    domain=domain,
-                ))
-                s.commit()
-                added += 1
+                row = s.query(CustomEmoji).filter_by(keyword=keyword, domain=domain).first()
+                if row is None:
+                    s.add(CustomEmoji(
+                        keyword=keyword,
+                        file_name=file_name,
+                        category="remote",
+                        aliases=[],
+                        source_url=url,
+                        domain=domain,
+                    ))
+                    s.commit()
+                    saved = True
+                elif row.source_url and row.source_url != url:
+                    old_file = row.file_name or ""
+                    row.file_name = file_name
+                    row.source_url = url
+                    s.commit()
+                    saved = True
+            if not saved:
+                _delete_remote_emoji_file(_storage, file_name)
+                _forget_emoji_failure(fail_key)
+                continue
+            if old_file and old_file != file_name:
+                _delete_remote_emoji_file(_storage, old_file)
+            added += 1
             _forget_emoji_failure(fail_key)
         except Exception as e:
             _remember_emoji_failure(fail_key)

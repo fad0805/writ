@@ -6,6 +6,8 @@ from types import SimpleNamespace
 from PIL import Image
 
 from app.core.activitypub import _emoji
+from app.db.database import get_session
+from app.models import CustomEmoji
 
 
 def _png(width: int, height: int) -> bytes:
@@ -28,7 +30,7 @@ def _emoji_tag(keyword: str, url: str, domain: str = "remote.example") -> dict:
     }
 
 
-def test_download_emoji_rejects_too_wide_image(monkeypatch):
+def test_download_emoji_accepts_wide_image(monkeypatch):
     _emoji.guard_image()
     monkeypatch.setattr(_emoji, "validate_url", lambda _url: True)
     monkeypatch.setattr(
@@ -41,7 +43,9 @@ def test_download_emoji_rejects_too_wide_image(monkeypatch):
             url=SimpleNamespace(path="/emoji.png"),
         ),
     )
-    assert _emoji._download_emoji("https://remote.example/emoji.png") is None
+    downloaded = _emoji._download_emoji("https://remote.example/emoji.png")
+    assert downloaded is not None
+    assert downloaded[0].endswith(".png")
 
 
 def test_download_emoji_accepts_normal_aspect_ratio(monkeypatch):
@@ -100,3 +104,48 @@ def test_failed_remote_emoji_is_retried_after_ttl(monkeypatch):
         assert len(calls) == 2
     finally:
         _clear_fail_cache()
+
+
+def test_remote_emoji_updates_when_source_url_changes(monkeypatch, tmp_path):
+    _clear_fail_cache()
+    storage = _FakeStorage()
+    monkeypatch.setattr(_emoji, "S3_ENABLED", False)
+    monkeypatch.setattr(_emoji, "EMOJI_DIR", str(tmp_path))
+    monkeypatch.setattr(_emoji, "get_storage", lambda: storage)
+    downloads = []
+
+    def _download(url):
+        downloads.append(url)
+        return (f"{len(downloads)}.png", b"png", "image/png")
+
+    monkeypatch.setattr(_emoji, "_download_emoji", _download)
+    old_tag = _emoji_tag("wide", "https://remote.example/emoji/old.png")
+    new_tag = _emoji_tag("wide", "https://remote.example/emoji/new.png")
+    try:
+        assert _emoji._process_emoji_tags([old_tag]) == 1
+        assert _emoji._process_emoji_tags([old_tag]) == 0
+        assert len(downloads) == 1
+
+        assert _emoji._process_emoji_tags([new_tag]) == 1
+        assert len(downloads) == 2
+        with get_session() as s:
+            row = s.query(CustomEmoji).filter_by(keyword="wide", domain="remote.example").one()
+            assert row.file_name == "2.png"
+            assert row.source_url == new_tag["icon"]["url"]
+        assert "emojis/remote/1.png" in storage.deleted
+    finally:
+        _clear_fail_cache()
+
+
+class _FakeStorage:
+    def __init__(self):
+        self.saved = []
+        self.deleted = []
+
+    def save(self, key, data, content_type):
+        self.saved.append(key)
+        return key
+
+    def delete(self, key):
+        self.deleted.append(key)
+        return True
