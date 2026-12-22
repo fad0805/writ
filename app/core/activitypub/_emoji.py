@@ -2,6 +2,8 @@ import io
 import logging
 import os
 import re
+import threading
+import time
 import uuid
 from urllib.parse import urlparse
 
@@ -21,6 +23,46 @@ from app.utils.http import WRIT_USER_AGENT, validate_url, validated_get
 from app.utils.storage import get_storage
 
 logger = logging.getLogger("writ.activitypub")
+
+# 실패한 원격 이모지(비율 초과, 다운로드 실패 등)를 기억해 같은 이모지가 글마다
+# 다시 다운로드되는 것을 막는다. 서버가 이미지를 고칠 수도 있으므로 TTL 후 재시도한다.
+_EMOJI_FAIL_TTL = 1800.0
+_EMOJI_FAIL_CACHE_MAX = 4096
+_emoji_fail_cache: dict[tuple[str, str, str], float] = {}
+_emoji_fail_lock = threading.Lock()
+
+
+def _emoji_fail_key(keyword: str, domain: str, url: str) -> tuple[str, str, str]:
+    return (keyword, domain, url)
+
+
+def _is_recent_emoji_failure(key: tuple[str, str, str]) -> bool:
+    now = time.monotonic()
+    with _emoji_fail_lock:
+        expires_at = _emoji_fail_cache.get(key)
+        if expires_at is None:
+            return False
+        if expires_at <= now:
+            _emoji_fail_cache.pop(key, None)
+            return False
+        return True
+
+
+def _remember_emoji_failure(key: tuple[str, str, str]) -> None:
+    now = time.monotonic()
+    with _emoji_fail_lock:
+        if len(_emoji_fail_cache) >= _EMOJI_FAIL_CACHE_MAX:
+            for old_key, expires_at in list(_emoji_fail_cache.items()):
+                if expires_at <= now:
+                    _emoji_fail_cache.pop(old_key, None)
+            if len(_emoji_fail_cache) >= _EMOJI_FAIL_CACHE_MAX:
+                _emoji_fail_cache.clear()
+        _emoji_fail_cache[key] = now + _EMOJI_FAIL_TTL
+
+
+def _forget_emoji_failure(key: tuple[str, str, str]) -> None:
+    with _emoji_fail_lock:
+        _emoji_fail_cache.pop(key, None)
 
 
 def _background_import_emoji(url: str, keyword: str, domain: str):
@@ -123,6 +165,7 @@ def _download_emoji(url: str) -> tuple[str, bytes, str] | None:
     w, h = tmp.size
     tmp.close()
     if h > 0 and w / h > 2.0:
+        logger.debug("Skipping remote emoji with extreme aspect ratio %sx%s: %s", w, h, url)
         return None
 
     if ext in ("gif", "png"):
@@ -164,11 +207,13 @@ def _process_emoji_tags(tags: list) -> int:
     for candidate in candidates:
         keyword = candidate["keyword"]
         domain = candidate["domain"]
-        if _emoji_exists(keyword, domain):
+        fail_key = _emoji_fail_key(keyword, domain, candidate["url"])
+        if _emoji_exists(keyword, domain) or _is_recent_emoji_failure(fail_key):
             continue
         try:
             downloaded = _download_emoji(candidate["url"])
             if not downloaded:
+                _remember_emoji_failure(fail_key)
                 continue
             file_name, data, content_type = downloaded
             if not S3_ENABLED:
@@ -178,6 +223,7 @@ def _process_emoji_tags(tags: list) -> int:
                 _storage.save(f"emojis/remote/{file_name}", data, content_type)
             with get_session() as s:
                 if s.query(CustomEmoji.id).filter_by(keyword=keyword, domain=domain).first():
+                    _forget_emoji_failure(fail_key)
                     continue
                 s.add(CustomEmoji(
                     keyword=keyword,
@@ -189,7 +235,9 @@ def _process_emoji_tags(tags: list) -> int:
                 ))
                 s.commit()
                 added += 1
+            _forget_emoji_failure(fail_key)
         except Exception as e:
+            _remember_emoji_failure(fail_key)
             logger.error("Failed to process remote emoji %s: %s", keyword, e, exc_info=True)
     if added:
         _invalidate_emoji_cache()
