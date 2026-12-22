@@ -33,9 +33,12 @@ describe("renderCustomEmojis", () => {
     expect(out).toContain("/local/blob_happy.png");
   });
 
-  it("honors the size argument", () => {
+  it("honors the size argument while preserving aspect ratio", () => {
     const out = renderCustomEmojis(":heart:", emojis, 16);
-    expect(out).toContain('width="16" height="16"');
+    expect(out).toContain('height="16"');
+    expect(out).not.toContain('width="16"');
+    expect(out).toContain('height:16px;width:auto;');
+    expect(out).toContain('object-fit:contain');
   });
 
   it("escapes unsafe URL characters", () => {

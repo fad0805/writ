@@ -300,7 +300,7 @@ function replaceWithData(
     const emoji = overrides?.get(kw.toLowerCase()) || emojiByKeyword.get(kw.toLowerCase());
     if (!emoji) return match;
     const kwAttr = emoji.keyword.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    return `<img src="${emoji.url}" alt=":${kwAttr}:" title=":${kwAttr}:" class="custom-emoji" width="${sz}" height="${sz}" style="width:${sz}px;height:${sz}px;vertical-align:middle;display:inline-block;object-fit:contain">`;
+    return `<img src="${emoji.url}" alt=":${kwAttr}:" title=":${kwAttr}:" class="custom-emoji" height="${sz}" style="height:${sz}px;width:auto;vertical-align:middle;display:inline-block;object-fit:contain">`;
   });
 }
 
