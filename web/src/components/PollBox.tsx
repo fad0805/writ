@@ -43,7 +43,7 @@ export default React.memo(function PollBox({ post, targetId, readonly, onUpdate 
                 if (result?.post?.poll_data) {
                   setPollData(result.post.poll_data);
                 }
-                if (onUpdate) onUpdate();
+                if (onUpdate) onUpdate(result?.post);
                 else window.dispatchEvent(new Event("postchange"));
                 } catch (err) { alert(err instanceof Error ? err.message : String(err)); }
             }}
@@ -76,7 +76,7 @@ export default React.memo(function PollBox({ post, targetId, readonly, onUpdate 
                 try {
                   const result = await api.refreshPoll(targetId);
                   if (result?.post?.poll_data) setPollData(result.post.poll_data);
-                  if (onUpdate) onUpdate();
+                  if (onUpdate) onUpdate(result?.post);
                   else window.dispatchEvent(new Event("postchange"));
               } catch (err) { alert(err instanceof Error ? err.message : String(err)); }
                 finally { setPollRefreshing(false); }
