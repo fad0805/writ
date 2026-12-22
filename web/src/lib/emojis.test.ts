@@ -41,6 +41,11 @@ describe("renderCustomEmojis", () => {
     expect(out).toContain('object-fit:contain');
   });
 
+  it("uses 25px for post content by default and 18px for reactions", () => {
+    expect(renderCustomEmojis(":heart:", emojis)).toContain('height:25px;width:auto;');
+    expect(renderReaction(":heart:", emojis)).toContain('height:18px;width:auto;');
+  });
+
   it("escapes unsafe URL characters", () => {
     const evil = { keyword: "evil", file_name: "evil.jpg", url: 'https://cdn.example/a".jpg', aliases: [] } as CustomEmoji;
     const out = renderCustomEmojis(":evil:", [evil]);

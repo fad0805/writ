@@ -74,7 +74,7 @@ export default React.memo(function ReactionsRow({ reactions, myReaction, onToggl
               {reaction === "★" ? (
                 <Icon name="star_filled" size={18} style={{ color: "#f1c40f" }} />
               ) : (reactionEmojiMap?.[badgeKey] || emojiMap[badgeKey] || emojiMap[emojiKey]) ? (
-                <img src={reactionEmojiMap?.[badgeKey] || emojiMap[badgeKey] || emojiMap[emojiKey]} alt={reaction} loading="lazy" decoding="async" style={{ height: 22, verticalAlign: "middle" }} />
+                <img src={reactionEmojiMap?.[badgeKey] || emojiMap[badgeKey] || emojiMap[emojiKey]} alt={reaction} loading="lazy" decoding="async" style={{ height: 18, verticalAlign: "middle" }} />
               ) : (
                 <span>{reaction}</span>
               )}

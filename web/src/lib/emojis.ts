@@ -208,7 +208,7 @@ export function withReactionEmojis(emojis: CustomEmoji[], reactionEmojis?: Recor
 
 export function renderReaction(reaction: string, emojis: CustomEmoji[], size?: number): string {
   const escaped = reaction.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return renderCustomEmojis(escaped, emojis, size);
+  return renderCustomEmojis(escaped, emojis, size ?? 18);
 }
 
 type RenderData = { re: RegExp | null; emojiByKeyword: Map<string, CustomEmoji> };
@@ -306,7 +306,7 @@ function replaceWithData(
 
 export function renderCustomEmojis(html: string, emojis: CustomEmoji[], size?: number): string {
   if (!html || !emojis || emojis.length === 0) return html;
-  return replaceWithData(html, getRenderData(emojis), null, size ?? 33);
+  return replaceWithData(html, getRenderData(emojis), null, size ?? 25);
 }
 
 /**
@@ -334,7 +334,7 @@ export function renderCustomEmojisWithOverrides(
     if (!baseData.emojiByKeyword.has(kw)) extras.push(e);
   }
   if (overrideMap.size === 0) return renderCustomEmojis(html, baseEmojis, size);
-  const sz = size ?? 33;
+  const sz = size ?? 25;
   let result = replaceWithData(html, baseData, overrideMap, sz);
   if (extras.length > 0) result = renderCustomEmojis(result, extras, sz);
   return result;
