@@ -202,7 +202,7 @@ export default function MediaViewer({ media, index, onIndexChange, onClose }: {
       {index < media.length - 1 && (
         <button onClick={(e) => { e.stopPropagation(); onIndexChange(index + 1); }} style={{ position: "absolute", right: 16, top: "50%", transform: "translateY(-50%)", background: "rgba(0,0,0,0.5)", border: "none", borderRadius: "50%", width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", zIndex: 10, fontSize: 20, color: "#fff" }}>›</button>
       )}
-      <div className="media-viewer" onClick={(e) => e.stopPropagation()} style={{ width: "100vw", height: "100vh", maxWidth: "100vw", maxHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", position: "relative", overflow: "hidden", cursor: zoom > 1 ? "grab" : "default", touchAction: "none" }}
+      <div className="media-viewer" onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }} style={{ width: "100vw", height: "100vh", maxWidth: "100vw", maxHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", position: "relative", overflow: "hidden", cursor: zoom > 1 ? "grab" : "default", touchAction: "none" }}
         onWheel={handleWheel}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
