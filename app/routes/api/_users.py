@@ -119,11 +119,12 @@ def api_get_profile(request: Request, username: str, offset: int = 0, limit: int
         if (is_deactivated or is_suspended) and not is_viewer_owner:
             profile_json = _user_json(profile)
             if is_suspended:
-                # 정지된 계정은 프로필 소개/커스텀 필드 등 내용을 노출하지 않는다.
+                # 정지된 계정은 프로필 소개/커스텀 필드/가입일 등 내용을 노출하지 않는다.
                 profile_json["summary"] = ""
                 profile_json["custom_fields"] = []
                 profile_json["profile_hashtags"] = []
                 profile_json["header"] = ""
+                profile_json["created_at"] = None
             return {
                 "profile": profile_json,
                 "posts": [],

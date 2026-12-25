@@ -350,7 +350,7 @@ export default function ProfileView({
                 </button>
               </div>
             )}
-            {(isFollower || approvedFollower === true) && (
+            {!profile.is_suspended && (isFollower || approvedFollower === true) && (
               <span
                 onClick={() => setShowRemoveFollower(true)}
                 className="profile-follower-status"
@@ -361,6 +361,7 @@ export default function ProfileView({
             )}
           </div>
           <div className="profile-info-relative">
+            {!profile.is_suspended && (
               <div className="profile-corner-actions">
                 {isFollowing && (
                   <button
@@ -441,8 +442,9 @@ export default function ProfileView({
                   </div>
                 )}
               </div>
-            <h2><span dangerouslySetInnerHTML={{ __html: sanitizeName(renderCustomEmojis(profile.display_name, emojiMap, 14)) }} /> {profile.is_locked && <Icon name="lock_filled" style={{ fontSize: "0.7em", verticalAlign: "middle", color: "var(--text-muted)" }} />} {(profile.role === "admin" || profile.role === "moderator" || profile.role === "owner") && (isMine || profile.show_badge) && <Icon name="role_badge" style={{ color: profile.role === "owner" ? "var(--accent)" : profile.role === "admin" ? "#27ae60" : "#cc8800", fontSize: "0.75em", verticalAlign: "middle", marginLeft: 3 }} title={profile.role === "owner" ? "오너" : profile.role === "admin" ? "관리자" : "조율자"} />}{profile.is_deceased && <span className="deceased-badge"><FaSpa size={11} color="#e8a0bf" style={{ verticalAlign: "middle", marginRight: 1 }} /> 당신을 만나고 싶습니다</span>}{profile.is_suspended && <span className="suspended-badge">정지됨</span>}</h2>
-            <p className="profile-username">@{profile.display_handle || profile.username}</p>
+            )}
+            <h2 style={profile.is_suspended ? { color: "var(--text-muted)" } : undefined}><span dangerouslySetInnerHTML={{ __html: sanitizeName(renderCustomEmojis(profile.display_name, emojiMap, 14)) }} /> {profile.is_locked && <Icon name="lock_filled" style={{ fontSize: "0.7em", verticalAlign: "middle", color: "var(--text-muted)" }} />} {(profile.role === "admin" || profile.role === "moderator" || profile.role === "owner") && (isMine || profile.show_badge) && <Icon name="role_badge" style={{ color: profile.role === "owner" ? "var(--accent)" : profile.role === "admin" ? "#27ae60" : "#cc8800", fontSize: "0.75em", verticalAlign: "middle", marginLeft: 3 }} title={profile.role === "owner" ? "오너" : profile.role === "admin" ? "관리자" : "조율자"} />}{profile.is_deceased && <span className="deceased-badge"><FaSpa size={11} color="#e8a0bf" style={{ verticalAlign: "middle", marginRight: 1 }} /> 당신을 만나고 싶습니다</span>}{profile.is_suspended && isMine && <span className="suspended-badge">정지됨</span>}</h2>
+            <p className="profile-username" style={profile.is_suspended ? { color: "var(--text-muted)" } : undefined}>@{profile.display_handle || profile.username}</p>
             {!profile.is_suspended && profile.summary && (
               <p key={emojiMap.length} className="profile-summary" dangerouslySetInnerHTML={{
                 __html: sanitizeSummary(rewriteLinks(renderCustomEmojis(
@@ -470,6 +472,7 @@ export default function ProfileView({
                 ))}
               </div>
             )}
+            {!profile.is_suspended && (
             <div className="profile-bottom-actions">
               {profile.created_at && (
                 <span className="profile-joined">
@@ -499,10 +502,11 @@ export default function ProfileView({
                 ) : null}
               </div>
             </div>
+            )}
           </div>
         </div>
       </div>
-      {!isMine && noteLoaded && showNote && (
+      {!profile.is_suspended && !isMine && noteLoaded && showNote && (
         <div className="profile-note-card">
           <textarea value={profileNote} onChange={e => setProfileNote(e.target.value)} rows={2} className="cw-input profile-note-textarea" placeholder="이 사용자에 대한 메모..." />
           <div className="profile-note-actions">
