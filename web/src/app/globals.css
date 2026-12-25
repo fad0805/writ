@@ -5584,6 +5584,7 @@ a.remote-server-chip:hover {
 }
 .admin-status-suspended { color: var(--danger); font-size: 0.85em; }
 .deceased-badge { display: inline-block; margin-left: 4px; padding: 1px 4px; border-radius: 3px; background: var(--bg-tertiary); color: var(--text-muted); font-size: 0.48em; font-weight: 400; vertical-align: middle; white-space: nowrap; }
+.suspended-badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; background: var(--danger); color: #fff; font-size: 0.55em; font-weight: 600; line-height: 1.5; vertical-align: middle; white-space: nowrap; }
 .admin-status-remote { color: var(--text-dim); font-size: 0.85em; }
 .admin-status-active { color: var(--accent); font-size: 0.85em; }
 .admin-status-pending { color: var(--warning, #e67e22); font-size: 0.85em; }
