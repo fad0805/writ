@@ -341,7 +341,7 @@ export default function ProfileView({
       {profile.header && <div className="profile-header-banner"><img src={profile.header} alt="" /></div>}
       <div className="profile-header">
         <div className="profile-info">
-          <div className="profile-avatar-col">
+          <div className={`profile-avatar-col${(!profile.is_suspended && (isFollowing || hasPendingFollower || !isMine)) ? " profile-avatar-col-below-actions" : ""}`}>
             <Avatar user={profile} className="profile-avatar" />
             {!isMine && !amBlocked && !profile.is_suspended && (
               <div style={{ display: "flex", gap: 6, alignItems: "center" }}>

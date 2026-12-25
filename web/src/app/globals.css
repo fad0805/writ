@@ -4086,6 +4086,9 @@ a.remote-server-chip:hover {
   align-items: center;
   gap: 8px;
 }
+.profile-avatar-col-below-actions {
+  padding-top: 30px;
+}
 .profile-info-relative {
   display: flex;
   flex-direction: column;
