@@ -827,6 +827,19 @@ def _handle_delete(activity: dict) -> tuple[int, str]:
     if series_result is not None:
         return series_result
 
+    # 계정(액터) 자체에 대한 Delete는 해당 원격 계정과 콘텐츠를 정리한다.
+    if object_url == actor_url:
+        with get_session() as session:
+            remote_user = session.query(User).filter_by(
+                remote_url=actor_url, is_remote=True
+            ).first()
+            remote_user_id = remote_user.id if remote_user else None
+        if remote_user_id is not None:
+            from app.core.activitypub._cleanup import _purge_remote_user
+
+            _purge_remote_user(remote_user_id)
+            return (200, "Deleted")
+
     with get_session() as session:
         post = session.query(Post).filter_by(ap_id=object_url).first()
         if post:

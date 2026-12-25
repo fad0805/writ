@@ -114,10 +114,18 @@ def api_get_profile(request: Request, username: str, offset: int = 0, limit: int
         if not profile:
             raise HTTPException(status_code=404, detail="User not found")
         is_deactivated = getattr(profile, 'is_deactivated', False) or False
+        is_suspended = getattr(profile, 'is_suspended', False) or False
         is_viewer_owner = user and profile.id == user.id
-        if is_deactivated and not is_viewer_owner:
+        if (is_deactivated or is_suspended) and not is_viewer_owner:
+            profile_json = _user_json(profile)
+            if is_suspended:
+                # 정지된 계정은 프로필 소개/커스텀 필드 등 내용을 노출하지 않는다.
+                profile_json["summary"] = ""
+                profile_json["custom_fields"] = []
+                profile_json["profile_hashtags"] = []
+                profile_json["header"] = ""
             return {
-                "profile": _user_json(profile),
+                "profile": profile_json,
                 "posts": [],
                 "novels": [],
                 "followers": [],
@@ -301,6 +309,8 @@ def api_get_profile(request: Request, username: str, offset: int = 0, limit: int
 
 def _page_follow_users(s, profile, user, *, follower_of_id, follow_of_id, limit, offset):
     """팔로워/팔로잉을 페이지네이션으로 반환. 공통 로직을 공유한다."""
+    if getattr(profile, 'is_suspended', False) or getattr(profile, 'is_deactivated', False):
+        return {"users": [], "has_more": False, "total": 0}
     if not (user and (profile.id == user.id or profile.follow_list_visibility != "private")):
         return {"users": [], "has_more": False, "total": 0}
     base = s.query(Follow).filter_by(accepted=True).order_by(desc(Follow.created_at))
@@ -354,6 +364,8 @@ def api_user_media(request: Request, username: str, limit: int = Query(12, le=10
         profile = s.query(User).filter_by(username=username).first()
         if not profile:
             raise HTTPException(status_code=404, detail="User not found")
+        if getattr(profile, 'is_suspended', False) or getattr(profile, 'is_deactivated', False):
+            return {"posts": [], "has_more": False}
         rows = s.execute(
             text("SELECT id FROM posts WHERE author_id = :aid AND is_deleted = FALSE AND CAST(media_attachments AS TEXT) NOT IN ('null', '[]') ORDER BY created_at DESC LIMIT :lim OFFSET :off"),
             {"aid": profile.id, "lim": limit + 1, "off": offset}

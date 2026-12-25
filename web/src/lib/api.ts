@@ -146,6 +146,7 @@ export interface User {
   is_remote: boolean;
   is_locked?: boolean;
   is_limited?: boolean;
+  is_suspended?: boolean;
   is_frozen?: boolean;
   is_deceased?: boolean;
   email?: string;

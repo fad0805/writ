@@ -420,6 +420,7 @@ def _user_json(u):
         "is_admin": u.is_admin,
         "is_locked": u.is_locked or False,
         "is_limited": u.is_limited or False,
+        "is_suspended": getattr(u, 'is_suspended', False) or False,
         "is_frozen": getattr(u, 'is_frozen', False) or False,
         "is_deceased": getattr(u, 'is_deceased', False) or False,
         "is_deactivated": getattr(u, 'is_deactivated', False) or False,

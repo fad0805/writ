@@ -129,7 +129,10 @@ def api_notifications(request: Request, filter_type: str = Query(""), limit: int
         q = s.query(Notification).options(
             selectinload(Notification.from_user),
             selectinload(Notification.post).selectinload(Post.author),
-        ).filter_by(user_id=user.id).filter(Notification.notification_type != "vote")
+        ).filter_by(user_id=user.id).filter(
+            Notification.notification_type != "vote",
+            ~Notification.from_user.has(User.is_suspended == True),  # noqa: E712
+        )
         if filter_type == "follow":
             q = q.filter(Notification.notification_type.in_(["follow", "follow_request"]))
         elif filter_type == "vote":
@@ -255,7 +258,8 @@ def api_unread_count(request: Request):
         return {"count": cached[0]}
     with get_session() as s:
         count = s.query(Notification.id).filter_by(user_id=user.id, is_read=False).filter(
-            Notification.notification_type != "vote"
+            Notification.notification_type != "vote",
+            ~Notification.from_user.has(User.is_suspended == True),  # noqa: E712
         ).count()
     _unread_cache[user.id] = (count, now)
     return {"count": count}

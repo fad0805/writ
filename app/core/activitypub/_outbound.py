@@ -440,3 +440,20 @@ def _broadcast_update_actor(user):
         broadcast_to_followers(user, update)
     except Exception as e:
         logger.error("Failed to broadcast Update actor: %s", e, exc_info=True)
+
+
+def _broadcast_delete_actor(user):
+    """Deliver Delete actor activity to remote followers so they purge cached content."""
+    try:
+        actor_uri = user.actor_uri()
+        delete = {
+            "@context": "https://www.w3.org/ns/activitystreams",
+            "id": f"{actor_uri}#delete",
+            "type": "Delete",
+            "actor": actor_uri,
+            "to": ["https://www.w3.org/ns/activitystreams#Public"],
+            "object": actor_uri,
+        }
+        broadcast_to_followers(user, delete)
+    except Exception as e:
+        logger.error("Failed to broadcast Delete actor: %s", e, exc_info=True)

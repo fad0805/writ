@@ -86,6 +86,8 @@ def webfinger(request: Request, resource: str = ""):
         user = session.query(User).filter_by(username=username, is_remote=False).first()
         if not user:
             return JSONResponse({"error": "User not found"}, status_code=404)
+        if getattr(user, "is_suspended", False) or getattr(user, "is_deactivated", False):
+            return JSONResponse({"error": "Gone"}, status_code=410)
 
     return JSONResponse({
         "subject": f"acct:{username}@{DOMAIN}",
@@ -118,10 +120,11 @@ def _actor_response(request: Request, user: User, redirect_url: str) -> JSONResp
     """
     accept = request.headers.get("Accept", "")
     wants_json = "application/activity+json" in accept or "application/ld+json" in accept
-    if getattr(user, "is_deactivated", False):
+    if getattr(user, "is_deactivated", False) or getattr(user, "is_suspended", False):
+        reason = "Account suspended" if getattr(user, "is_suspended", False) else "Account deleted"
         if wants_json:
             return JSONResponse({"error": "Gone"}, status_code=410)
-        raise HTTPException(status_code=410, detail="Account deleted")
+        raise HTTPException(status_code=410, detail=reason)
     if wants_json:
         return JSONResponse(content=to_ap_actor(user), media_type="application/activity+json")
     return RedirectResponse(url=redirect_url)
@@ -136,21 +139,19 @@ def user_actor(request: Request, username: str):
         return _actor_response(request, user, f"{BASE_URL}/@{username}")
 
 
-def _check_collection_access(username: str) -> bool:
-    """Check if the user exists and is not deactivated before serving collections.
-
-    Collection functions themselves return None for missing users, but an early
-    check lets us also exclude deactivated accounts and return a proper 404.
-    """
+def _check_collection_access(username: str) -> None:
+    """Ensure the user exists and is not deactivated/suspended before serving collections."""
     with get_session() as s:
         user = s.query(User).filter_by(username=username).first()
-        return not (not user or getattr(user, 'is_deactivated', False))
+        if not user:
+            raise HTTPException(status_code=404, detail="Not found")
+        if getattr(user, 'is_deactivated', False) or getattr(user, 'is_suspended', False):
+            raise HTTPException(status_code=410, detail="Gone")
 
 
 @router.get("/users/{username}/outbox")
 def user_outbox(username: str, page: int | None = None):
-    if not _check_collection_access(username):
-        raise HTTPException(status_code=404, detail="Not found")
+    _check_collection_access(username)
     result = get_outbox(username, page)
     if result is None:
         raise HTTPException(status_code=404, detail="Not found")
@@ -159,8 +160,7 @@ def user_outbox(username: str, page: int | None = None):
 
 @router.get("/users/{username}/followers")
 def user_followers(username: str, page: int | None = None):
-    if not _check_collection_access(username):
-        raise HTTPException(status_code=404, detail="Not found")
+    _check_collection_access(username)
     result = get_followers(username, page)
     if result is None:
         raise HTTPException(status_code=404, detail="Not found")
@@ -169,8 +169,7 @@ def user_followers(username: str, page: int | None = None):
 
 @router.get("/users/{username}/following")
 def user_following(username: str, page: int | None = None):
-    if not _check_collection_access(username):
-        raise HTTPException(status_code=404, detail="Not found")
+    _check_collection_access(username)
     result = get_following(username, page)
     if result is None:
         raise HTTPException(status_code=404, detail="Not found")
@@ -179,8 +178,7 @@ def user_following(username: str, page: int | None = None):
 
 @router.get("/users/{username}/featured")
 def user_featured(username: str, page: int | None = None):
-    if not _check_collection_access(username):
-        raise HTTPException(status_code=404, detail="Not found")
+    _check_collection_access(username)
     result = get_featured(username, page)
     if result is None:
         raise HTTPException(status_code=404, detail="Not found")
@@ -189,8 +187,7 @@ def user_featured(username: str, page: int | None = None):
 
 @router.get("/users/{username}/series")
 def user_series(username: str, page: int | None = None):
-    if not _check_collection_access(username):
-        raise HTTPException(status_code=404, detail="Not found")
+    _check_collection_access(username)
     result = get_series_collection(username, page)
     if result is None:
         raise HTTPException(status_code=404, detail="Not found")

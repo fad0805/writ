@@ -343,7 +343,7 @@ export default function ProfileView({
         <div className="profile-info">
           <div className="profile-avatar-col">
             <Avatar user={profile} className="profile-avatar" />
-            {!isMine && !amBlocked && (
+            {!isMine && !amBlocked && !profile.is_suspended && (
               <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 <button onClick={toggleFollow} className={`btn btn-small btn-follow ${isFollowing ? "btn-outline" : isFollowPending ? "btn-outline" : "btn-primary"} btn-follow-fixed`}>
                   {isFollowing ? "언팔로우" : isFollowPending ? "요청됨" : "팔로우"}
@@ -441,9 +441,9 @@ export default function ProfileView({
                   </div>
                 )}
               </div>
-            <h2><span dangerouslySetInnerHTML={{ __html: sanitizeName(renderCustomEmojis(profile.display_name, emojiMap, 14)) }} /> {profile.is_locked && <Icon name="lock_filled" style={{ fontSize: "0.7em", verticalAlign: "middle", color: "var(--text-muted)" }} />} {(profile.role === "admin" || profile.role === "moderator" || profile.role === "owner") && (isMine || profile.show_badge) && <Icon name="role_badge" style={{ color: profile.role === "owner" ? "var(--accent)" : profile.role === "admin" ? "#27ae60" : "#cc8800", fontSize: "0.75em", verticalAlign: "middle", marginLeft: 3 }} title={profile.role === "owner" ? "오너" : profile.role === "admin" ? "관리자" : "조율자"} />}{profile.is_deceased && <span className="deceased-badge"><FaSpa size={11} color="#e8a0bf" style={{ verticalAlign: "middle", marginRight: 1 }} /> 당신을 만나고 싶습니다</span>}</h2>
+            <h2><span dangerouslySetInnerHTML={{ __html: sanitizeName(renderCustomEmojis(profile.display_name, emojiMap, 14)) }} /> {profile.is_locked && <Icon name="lock_filled" style={{ fontSize: "0.7em", verticalAlign: "middle", color: "var(--text-muted)" }} />} {(profile.role === "admin" || profile.role === "moderator" || profile.role === "owner") && (isMine || profile.show_badge) && <Icon name="role_badge" style={{ color: profile.role === "owner" ? "var(--accent)" : profile.role === "admin" ? "#27ae60" : "#cc8800", fontSize: "0.75em", verticalAlign: "middle", marginLeft: 3 }} title={profile.role === "owner" ? "오너" : profile.role === "admin" ? "관리자" : "조율자"} />}{profile.is_deceased && <span className="deceased-badge"><FaSpa size={11} color="#e8a0bf" style={{ verticalAlign: "middle", marginRight: 1 }} /> 당신을 만나고 싶습니다</span>}{profile.is_suspended && <span style={{ marginLeft: 6, padding: "1px 7px", borderRadius: 6, fontSize: "0.65em", fontWeight: 600, verticalAlign: "middle", background: "var(--danger)", color: "#fff" }}>정지됨</span>}</h2>
             <p className="profile-username">@{profile.display_handle || profile.username}</p>
-            {profile.summary && (
+            {!profile.is_suspended && profile.summary && (
               <p key={emojiMap.length} className="profile-summary" dangerouslySetInnerHTML={{
                 __html: sanitizeSummary(rewriteLinks(renderCustomEmojis(
                   profile.summary.replace(/\n/g, '<br>'),
@@ -451,7 +451,7 @@ export default function ProfileView({
                 )))
               }} />
             )}
-            {((profile as ProfileUser).custom_fields?.length ?? 0) > 0 && (
+            {!profile.is_suspended && ((profile as ProfileUser).custom_fields?.length ?? 0) > 0 && (
               <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 4 }}>
                 {(profile as ProfileUser).custom_fields!.map((f: { name?: string; label?: string; value: string }, i: number) => (
                     <div key={i} style={{ fontSize: "0.85em", color: "var(--text-secondary)" }}>
@@ -461,7 +461,7 @@ export default function ProfileView({
                 ))}
               </div>
             )}
-            {((profile as ProfileUser).profile_hashtags?.length ?? 0) > 0 && (
+            {!profile.is_suspended && ((profile as ProfileUser).profile_hashtags?.length ?? 0) > 0 && (
               <div style={{ marginTop: 8, display: "flex", flexWrap: "wrap", gap: 4 }}>
                 {(profile as ProfileUser).profile_hashtags!.map((tag: string, i: number) => (
                   <Link key={i} href={`/tags/${encodeURIComponent(tag)}?author=${encodeURIComponent(profile.username)}`} style={{ display: "inline-flex", padding: "2px 8px", background: "var(--bg-tertiary)", border: "1px solid var(--border)", borderRadius: 10, fontSize: "0.82em", color: "var(--accent)", textDecoration: "none" }}>
@@ -484,7 +484,7 @@ export default function ProfileView({
                   <button onClick={() => router.push("/users/profile/edit")} className="action-btn btn-action-sm">
                     <Icon name="edit" /> 편집
                   </button>
-                ) : !amBlocked ? (
+                ) : !amBlocked && !profile.is_suspended ? (
                   <>
                     <button className="action-btn btn-action-sm" onClick={() => setShowMention(true)}>
                       <Icon name="mention" /> 멘션
@@ -572,7 +572,17 @@ export default function ProfileView({
           </div>
         </div>
       )}
-      {amBlocked || isBlocked ? (
+      {profile.is_suspended ? (
+        <>
+          <div className="profile-stats">
+            <span className="profile-stat disabled"><strong>0</strong> 게시글</span>
+            <span className="profile-stat disabled"><strong>0</strong> 시리즈</span>
+            <span className="profile-stat disabled"><strong>0</strong> 팔로잉</span>
+            <span className="profile-stat disabled"><strong>0</strong> 팔로워</span>
+          </div>
+          <div className="empty-state">정지된 계정입니다.</div>
+        </>
+      ) : amBlocked || isBlocked ? (
         <>
           <div className="profile-stats">
             <span className="profile-stat disabled"><strong>0</strong> 게시글</span>

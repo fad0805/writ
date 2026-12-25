@@ -10,15 +10,22 @@ from email.mime.text import MIMEText
 from fastapi import APIRouter, Form, HTTPException, Request
 
 from app.config.settings import SMTP_FROM, SMTP_PASSWORD, SMTP_PORT, SMTP_SERVER, SMTP_USER
-from app.core.activitypub import _fetch_remote_count, _resolve_actor
+from app.core.activitypub import (
+    _broadcast_delete_actor,
+    _broadcast_update_actor,
+    _fetch_remote_count,
+    _resolve_actor,
+)
 from app.core.activitypub._inbound_series import sync_remote_series
 from app.core.auth import delete_user_sessions, hash_password
 from app.core.permissions import require_permission
+from app.core.threads import spawn
 from app.core.timeline_stream import broadcast_refresh_notifs
 from app.db.database import get_session
 from app.models import Notification, Post, Role, User
 from app.routes.api._auth import clear_auth_failures
 from app.utils.log import log_admin_action
+from app.utils.user_content import purge_user_content
 
 logger = logging.getLogger(__name__)
 
@@ -175,14 +182,23 @@ def api_admin_suspend_users(request: Request, user_ids: str = Form(...)):
     user = require_permission(request, "users.manage")
     ids = [int(i) for i in user_ids.split(",") if i.strip()]
     ip = request.client.host if request.client else ""
+    suspended_targets = []
     with get_session() as s:
         targets = s.query(User).filter(User.id.in_(ids)).all()
         for t in targets:
             _guard_target_role(user, t)
         for t in targets:
             t.is_suspended = True
+            purge_user_content(s, t.id)
+            s.query(Notification).filter(Notification.from_user_id == t.id).delete(
+                synchronize_session=False
+            )
+            suspended_targets.append(t)
         s.commit()
         target_infos = [(t.id, t.username) for t in targets]
+    for t in suspended_targets:
+        delete_user_sessions(t.id)
+        spawn(_broadcast_delete_actor, t)
     for t_id, t_username in target_infos:
         log_admin_action(user.id, user.username, "suspend", target_type="user", target_id=t_id, target_username=t_username, ip_address=ip)
     return {"ok": True}
@@ -193,14 +209,18 @@ def api_admin_unsuspend_users(request: Request, user_ids: str = Form(...)):
     user = require_permission(request, "users.manage")
     ids = [int(i) for i in user_ids.split(",") if i.strip()]
     ip = request.client.host if request.client else ""
+    unsuspended_targets = []
     with get_session() as s:
         targets = s.query(User).filter(User.id.in_(ids)).all()
         for t in targets:
             _guard_target_role(user, t)
         for t in targets:
             t.is_suspended = False
+            unsuspended_targets.append(t)
         s.commit()
         target_infos = [(t.id, t.username) for t in targets]
+    for t in unsuspended_targets:
+        spawn(_broadcast_update_actor, t)
     for t_id, t_username in target_infos:
         log_admin_action(user.id, user.username, "unsuspend", target_type="user", target_id=t_id, target_username=t_username, ip_address=ip)
     return {"ok": True}
@@ -227,6 +247,9 @@ def api_admin_moderate(request: Request, user_id: int, action: str = Form(...), 
     valid_actions = ("warning", "freeze", "unfreeze", "sensitive", "unsensitive", "limit", "unlimit", "suspend", "unsuspend", "deceased", "undeceased")
     if action not in valid_actions:
         raise HTTPException(status_code=400, detail=f"Invalid action: {action}")
+    _suspend_notif_users = set()
+    _delete_actor_targets = []
+    _update_actor_targets = []
     with get_session() as s:
         u = s.query(User).get(user_id)
         if not u:
@@ -253,13 +276,15 @@ def api_admin_moderate(request: Request, user_id: int, action: str = Form(...), 
                 p.visibility = "home"
         elif action == "suspend":
             u.is_suspended = True
-            _suspend_notif_users = set()
-            for p in s.query(Post).filter(Post.author_id == u.id).all():
-                s.query(Post).filter(Post.in_reply_to_id == p.id).update({"in_reply_to_id": None})
-                for _n in s.query(Notification.user_id).filter(Notification.post_id == p.id).distinct().all():
+            _post_ids = [pid for (pid,) in s.query(Post.id).filter(Post.author_id == u.id).all()]
+            if _post_ids:
+                for _n in s.query(Notification.user_id).filter(Notification.post_id.in_(_post_ids)).distinct().all():
                     _suspend_notif_users.add(_n[0])
-                s.query(Notification).filter(Notification.post_id == p.id).delete()
-                s.delete(p)
+            purge_user_content(s, u.id)
+            s.query(Notification).filter(Notification.from_user_id == u.id).delete(
+                synchronize_session=False
+            )
+            _delete_actor_targets.append(u)
         elif action == "unlimit":
             u.is_limited = False
             u.is_sensitive = False
@@ -272,6 +297,7 @@ def api_admin_moderate(request: Request, user_id: int, action: str = Form(...), 
             for p in s.query(Post).filter(Post.author_id == u.id, Post.original_visibility != "").all():
                 p.visibility = p.original_visibility
                 p.original_visibility = ""
+            _update_actor_targets.append(u)
         elif action == "deceased":
             u.is_deceased = True
         elif action == "undeceased":
@@ -286,6 +312,12 @@ def api_admin_moderate(request: Request, user_id: int, action: str = Form(...), 
         )
         s.add(notif)
         s.commit()
+        if action == "suspend":
+            delete_user_sessions(u.id)
+        for _t in _delete_actor_targets:
+            spawn(_broadcast_delete_actor, _t)
+        for _t in _update_actor_targets:
+            spawn(_broadcast_update_actor, _t)
         try:
             for _uid in _suspend_notif_users:
                 broadcast_refresh_notifs(_uid)

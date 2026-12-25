@@ -69,6 +69,7 @@ from app.core.activitypub._media import (
 )
 from app.core.activitypub._outbound import (
     _author_inbox,
+    _broadcast_delete_actor,
     _broadcast_update_actor,
     _deliver_sync,
     _deliver_sync_with_error,
