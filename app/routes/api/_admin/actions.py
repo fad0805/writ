@@ -24,6 +24,7 @@ from app.core.timeline_stream import broadcast_refresh_notifs
 from app.db.database import get_session
 from app.models import Notification, Post, Role, User
 from app.routes.api._auth import clear_auth_failures
+from app.utils.datetime import now
 from app.utils.log import log_admin_action
 from app.utils.user_content import purge_user_content
 
@@ -189,6 +190,8 @@ def api_admin_suspend_users(request: Request, user_ids: str = Form(...)):
             _guard_target_role(user, t)
         for t in targets:
             t.is_suspended = True
+            if not t.suspended_at:
+                t.suspended_at = now()
             purge_user_content(s, t.id)
             s.query(Notification).filter(Notification.from_user_id == t.id).delete(
                 synchronize_session=False
@@ -216,6 +219,7 @@ def api_admin_unsuspend_users(request: Request, user_ids: str = Form(...)):
             _guard_target_role(user, t)
         for t in targets:
             t.is_suspended = False
+            t.suspended_at = None
             unsuspended_targets.append(t)
         s.commit()
         target_infos = [(t.id, t.username) for t in targets]
@@ -261,6 +265,7 @@ def api_admin_moderate(request: Request, user_id: int, action: str = Form(...), 
         elif action == "freeze":
             u.is_frozen = True
             u.is_suspended = False
+            u.suspended_at = None
         elif action == "unfreeze":
             u.is_frozen = False
         elif action == "sensitive":
@@ -271,11 +276,14 @@ def api_admin_moderate(request: Request, user_id: int, action: str = Form(...), 
             u.is_limited = True
             u.is_sensitive = True
             u.is_suspended = False
+            u.suspended_at = None
             for p in s.query(Post).filter(Post.author_id == u.id, Post.visibility == "public").all():
                 p.original_visibility = p.visibility
                 p.visibility = "home"
         elif action == "suspend":
             u.is_suspended = True
+            if not u.suspended_at:
+                u.suspended_at = now()
             _post_ids = [pid for (pid,) in s.query(Post.id).filter(Post.author_id == u.id).all()]
             if _post_ids:
                 for _n in s.query(Notification.user_id).filter(Notification.post_id.in_(_post_ids)).distinct().all():
@@ -293,6 +301,7 @@ def api_admin_moderate(request: Request, user_id: int, action: str = Form(...), 
                 p.original_visibility = ""
         elif action == "unsuspend":
             u.is_suspended = False
+            u.suspended_at = None
             u.is_limited = False
             for p in s.query(Post).filter(Post.author_id == u.id, Post.original_visibility != "").all():
                 p.visibility = p.original_visibility

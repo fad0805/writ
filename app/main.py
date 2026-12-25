@@ -18,6 +18,7 @@ from app.core.workers import (
     auto_delete_expired_posts,
     cleanup_orphan_media,
     delivery_worker,
+    periodic_account_cleanup,
     periodic_remote_data_cleanup,
     refresh_remote_profiles,
 )
@@ -63,6 +64,8 @@ async def lifespan(app: FastAPI):
     # 첫 요청이 이모지 전체 목록 조회를 떠안지 않도록 부팅 직후 백그라운드로 예열.
     t6 = threading.Thread(target=warm_emoji_cache, daemon=True)
     t6.start()
+    t7 = threading.Thread(target=periodic_account_cleanup, daemon=True)
+    t7.start()
     _cleanup_expired_media()
     _cleanup_remote_data()
     yield

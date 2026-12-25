@@ -125,6 +125,16 @@ AUTO_DELETE_INTERVAL_SECONDS = _bounded_int_env(
     "AUTO_DELETE_INTERVAL_SECONDS", 3600, _AUTO_DELETE_MIN_SECONDS, _AUTO_DELETE_MAX_SECONDS
 )
 
+# 미인증/정지 계정 자동 삭제 기준 일수.
+# - 미인증: 가입(created_at) 후 이 기간이 지나도 이메일 인증을 완료하지 않은 계정
+# - 정지: 정지(suspended_at) 후 이 기간이 지난 계정
+UNVERIFIED_ACCOUNT_RETENTION_DAYS = _bounded_int_env(
+    "UNVERIFIED_ACCOUNT_RETENTION_DAYS", 7, 1, 3650
+)
+SUSPENDED_ACCOUNT_RETENTION_DAYS = _bounded_int_env(
+    "SUSPENDED_ACCOUNT_RETENTION_DAYS", 30, 1, 3650
+)
+
 # Initial owner password (optional - if set, first registration must use this password)
 INITIAL_OWNER_PASSWORD = os.environ.get("INITIAL_OWNER_PASSWORD", "")
 

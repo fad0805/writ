@@ -127,6 +127,7 @@ def _migrate_out_to_remote(request: Request, user, target_handle: str):
         db.is_deactivated = True
         db.is_frozen = False
         db.is_suspended = False
+        db.suspended_at = None
         db.moved_to = new_actor_url
         db.session_token = ""
         db.aliases = []
@@ -172,6 +173,7 @@ def api_approve_migrate(request: Request, notification_id: int = Form(...)):
             from_user.is_deactivated = True
             from_user.is_frozen = False
             from_user.is_suspended = False
+            from_user.suspended_at = None
             from_user.session_token = ""
             from_user.moved_to = f"{BASE_URL}/@{user.username}"
             from_user.aliases = []

@@ -41,6 +41,7 @@ class User(Base):
     reset_token_expires_at = Column(DateTime(timezone=True), nullable=True)
     recent_ips = Column(JSON, default=list)
     is_suspended = Column(Boolean, default=False)
+    suspended_at = Column(DateTime(timezone=True), nullable=True)
     is_frozen = Column(Boolean, default=False)
     is_deactivated = Column(Boolean, default=False)
     is_sensitive = Column(Boolean, default=False)

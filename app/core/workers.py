@@ -9,8 +9,16 @@ from urllib.parse import urlparse
 
 from sqlalchemy import or_
 
-from app.config.settings import AUTO_DELETE_INTERVAL_SECONDS, BASE_URL, ORPHAN_MEDIA_MIN_AGE_DAYS, SECRET_KEY
+from app.config.settings import (
+    AUTO_DELETE_INTERVAL_SECONDS,
+    BASE_URL,
+    ORPHAN_MEDIA_MIN_AGE_DAYS,
+    SECRET_KEY,
+    SUSPENDED_ACCOUNT_RETENTION_DAYS,
+    UNVERIFIED_ACCOUNT_RETENTION_DAYS,
+)
 from app.core.activitypub import (
+    _broadcast_delete_actor,
     _cleanup_remote_data,
     _deliver_sync_with_error,
     _get_instance_actor,
@@ -18,18 +26,21 @@ from app.core.activitypub import (
     _resolve_actor,
     _send_delete_post,
 )
-from app.core.archive import cleanup_expired_archives
+from app.core.archive import cleanup_expired_archives, delete_user_archives
+from app.core.auth import delete_user_sessions
 from app.core.timeline_stream import broadcast_delete, broadcast_refresh_notifs
 from app.db.database import engine, get_session
 from app.models import (
     Bookmark,
     Boost,
+    Follow,
     Like,
     MediaAsset,
     Notification,
     Novel,
     PendingDelivery,
     Post,
+    PushSubscription,
     User,
     Vote,
 )
@@ -42,6 +53,7 @@ from app.utils.media_refs import (
     post_media_urls,
 )
 from app.utils.storage import LocalStorage, get_storage
+from app.utils.user_content import purge_user_content
 
 logger = logging.getLogger(__name__)
 
@@ -382,6 +394,129 @@ def auto_delete_expired_posts():
                     logger.info("Auto-delete cycle finished, deleted %d posts", total)
         except Exception as e:
             logger.error("Auto-delete worker error: %s", e, exc_info=True)
+        time.sleep(AUTO_DELETE_INTERVAL_SECONDS)
+
+
+def _as_utc(value):
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=datetime.UTC)
+    return value.astimezone(datetime.UTC)
+
+
+def _anonymize_stale_account(s, user: User) -> None:
+    """미인증/정지 기간이 지난 계정의 콘텐츠와 프로필을 탈퇴 계정처럼 정리한다."""
+    purge_user_content(s, user.id)
+    s.query(Notification).filter(
+        or_(Notification.user_id == user.id, Notification.from_user_id == user.id)
+    ).delete(synchronize_session=False)
+    s.query(Follow).filter(
+        or_(Follow.follower_id == user.id, Follow.following_id == user.id)
+    ).delete(synchronize_session=False)
+    s.query(PushSubscription).filter_by(user_id=user.id).delete(synchronize_session=False)
+
+    user.display_name = "탈퇴한 회원"
+    user.summary = ""
+    user.email = f"deleted_{user.id}@deleted.local"
+    user.email_verified = False
+    user.profile_image = ""
+    user.header_image = ""
+    user.password_hash = "deleted"
+    user.is_deactivated = True
+    user.is_suspended = False
+    user.is_frozen = False
+    user.is_limited = False
+    user.is_deceased = False
+    user.suspended_at = None
+    user.is_locked = False
+    user.is_bot = False
+    user.custom_fields = []
+    user.profile_hashtags = []
+    user.session_token = ""
+    user.aliases = []
+    user.moved_to = ""
+    user.recent_ips = []
+    user.verification_token = ""
+    user.reset_token = ""
+
+
+def _run_account_cleanup_once(now_dt: datetime.datetime | None = None) -> int:
+    """미인증 또는 정지 상태로 보존 기간이 지난 로컬 계정을 자동 삭제한다.
+
+    삭제는 계정 행을 즉시 지우는 대신 기존 탈퇴 계정과 동일하게 콘텐츠를
+    정리하고 프로필을 익명화(is_deactivated=True)한다. FK로 연결된 기록이
+    남아 있어도 안전하고, 원격 서버에는 액터 Delete를 다시 전파한다.
+    """
+    now_dt = _as_utc(now_dt or datetime.datetime.now(datetime.UTC))
+    unverified_cutoff = now_dt - datetime.timedelta(days=UNVERIFIED_ACCOUNT_RETENTION_DAYS)
+    suspended_cutoff = now_dt - datetime.timedelta(days=SUSPENDED_ACCOUNT_RETENTION_DAYS)
+    deleted: list[tuple[int, str, str]] = []
+
+    with get_session() as s:
+        candidates = s.query(User).filter(User.is_remote == False).all()
+        for user in candidates:
+            if getattr(user, "is_deactivated", False):
+                continue
+            # 관리자/조율자 및 커스텀 역할 계정은 자동 삭제 대상에서 제외한다.
+            if (user.role or "user") != "user":
+                continue
+
+            reason = None
+            if getattr(user, "is_suspended", False):
+                suspended_at = _as_utc(
+                    user.suspended_at or user.updated_at or user.created_at
+                )
+                if suspended_at is not None and suspended_at <= suspended_cutoff:
+                    reason = "suspended"
+            elif not user.email_verified:
+                created_at = _as_utc(user.created_at)
+                if created_at is not None and created_at <= unverified_cutoff:
+                    reason = "unverified"
+            if not reason:
+                continue
+
+            user_id = user.id
+            username = user.username
+            try:
+                _broadcast_delete_actor(user)
+                _anonymize_stale_account(s, user)
+                s.commit()
+                deleted.append((user_id, username, reason))
+            except Exception:
+                s.rollback()
+                logger.error(
+                    "Account cleanup failed for user %s", user_id, exc_info=True
+                )
+
+    for user_id, username, reason in deleted:
+        try:
+            delete_user_sessions(user_id)
+            delete_user_archives(user_id)
+        except Exception:
+            logger.warning("Account cleanup post-step failed for %s", user_id, exc_info=True)
+        log_admin_action(
+            None,
+            "system",
+            "account_auto_delete",
+            target_type="user",
+            target_id=user_id,
+            target_username=username,
+            details=reason,
+        )
+    return len(deleted)
+
+
+def periodic_account_cleanup():
+    """미인증/정지 계정 보존 기간 만료분을 주기적으로 정리한다."""
+    time.sleep(min(AUTO_DELETE_INTERVAL_SECONDS, 300))
+    while True:
+        try:
+            deleted = _run_account_cleanup_once()
+            if deleted:
+                logger.info("Auto-deleted %d stale local accounts", deleted)
+        except Exception as e:
+            logger.error("Account cleanup worker error: %s", e, exc_info=True)
         time.sleep(AUTO_DELETE_INTERVAL_SECONDS)
 
 
