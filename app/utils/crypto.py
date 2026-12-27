@@ -86,8 +86,16 @@ def get_private_key(user, secret: str) -> str:
     return decrypt_key(user.private_key, secret)
 
 
-def sign_string(text: str, private_key_pem: str) -> str:
-    private_key = cast(
+@lru_cache(maxsize=64)
+def _load_private_key(private_key_pem: str) -> rsa.RSAPrivateKey:
+    """PEM 파싱 결과를 캐시한다.
+
+    ActivityPub 팔로워 inbox마다 서명할 때마다 PEM을 다시 파싱하면
+    (2048-bit 기준 수십 ms) 발송 스레드 여러 개가 CPU를 포화시켜
+    일반 요청/DB 처리까지 느려진다. 키 객체는 불변·스레드 안전하게
+    재사용할 수 있다.
+    """
+    return cast(
         rsa.RSAPrivateKey,
         serialization.load_pem_private_key(
             private_key_pem.encode("utf-8"),
@@ -95,6 +103,21 @@ def sign_string(text: str, private_key_pem: str) -> str:
             backend=default_backend(),
         ),
     )
+
+
+@lru_cache(maxsize=256)
+def _load_public_key(public_key_pem: str) -> rsa.RSAPublicKey:
+    return cast(
+        rsa.RSAPublicKey,
+        serialization.load_pem_public_key(
+            public_key_pem.encode("utf-8"),
+            backend=default_backend(),
+        ),
+    )
+
+
+def sign_string(text: str, private_key_pem: str) -> str:
+    private_key = _load_private_key(private_key_pem)
     signature = private_key.sign(
         text.encode("utf-8"),
         padding.PKCS1v15(),
@@ -105,13 +128,7 @@ def sign_string(text: str, private_key_pem: str) -> str:
 
 def verify_signature(text: str, signature_b64: str, public_key_pem: str) -> bool:
     try:
-        public_key = cast(
-            rsa.RSAPublicKey,
-            serialization.load_pem_public_key(
-                public_key_pem.encode("utf-8"),
-                backend=default_backend(),
-            ),
-        )
+        public_key = _load_public_key(public_key_pem)
         signature = base64.b64decode(signature_b64)
         # Try PKCS1v15 first (most common), fall back to PSS
         try:

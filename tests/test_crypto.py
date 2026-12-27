@@ -3,7 +3,13 @@
 import pytest
 
 from app.utils import crypto
-from app.utils.crypto import decrypt_key, encrypt_key, reencrypt_private_key
+from app.utils.crypto import (
+    decrypt_key,
+    encrypt_key,
+    reencrypt_private_key,
+    sign_string,
+    verify_signature,
+)
 
 
 def test_roundtrip_legacy_scheme():
@@ -61,3 +67,24 @@ def test_reencrypt_private_key_rotation(monkeypatch):
 def test_plaintext_pem_passthrough_unchanged():
     raw = "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n"
     assert decrypt_key(raw, "whatever") == raw
+
+
+def test_sign_string_reuses_parsed_private_key(monkeypatch):
+    pem, pub = crypto.generate_keypair()
+    crypto._load_private_key.cache_clear()
+    calls = 0
+    real_loader = crypto.serialization.load_pem_private_key
+
+    def counted_loader(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return real_loader(*args, **kwargs)
+
+    monkeypatch.setattr(crypto.serialization, "load_pem_private_key", counted_loader)
+
+    sig1 = sign_string("first message", pem)
+    sig2 = sign_string("second message", pem)
+    assert calls == 1
+    assert verify_signature("first message", sig1, pub)
+    assert verify_signature("second message", sig2, pub)
+    assert not verify_signature("other message", sig1, pub)
