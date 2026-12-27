@@ -229,6 +229,11 @@ async def update_status(status_id: str, request: Request, db: SASession = Depend
         visibility = form.get("visibility")
 
     vis = _visibility_from_mastodon(visibility) if visibility in ("public", "unlisted", "private", "direct") else None
+    if vis is not None and vis != (post.visibility or "public"):
+        raise MastodonAPIError(
+            status_code=422,
+            detail="Visibility cannot be changed when editing a status",
+        )
     _do_edit_post(db, post, user, text, spoiler_text or "", visibility=vis, is_sensitive=bool(sensitive))
     db.refresh(post)
     return _status_json(post, db, viewer=user)

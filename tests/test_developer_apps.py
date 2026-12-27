@@ -3,7 +3,7 @@
 import secrets
 
 from app.db.database import get_session
-from app.models import MastodonAccessToken, MastodonApp
+from app.models import MastodonAccessToken, MastodonApp, Post
 
 
 def _create_app(client, cookies, **overrides):
@@ -161,6 +161,31 @@ def test_write_token_can_create_status(client, auth_cookie):
     r = client.post("/api/v1/statuses", headers=headers, json={"status": "hello"})
     assert r.status_code == 200
     assert "hello" in r.json()["content"]
+
+
+def test_mastodon_edit_cannot_change_visibility(client, auth_cookie, make_post):
+    user, cookies = auth_cookie("alice")
+    app_id = _create_app(client, cookies, scopes=["write"]).json()["app"]["id"]
+    token = _create_token(client, cookies, app_id).json()["token"]
+    headers = {"Authorization": f"Bearer {token['access_token']}"}
+    post = make_post(user, content="<p>hi</p>", visibility="public")
+
+    r = client.put(
+        f"/api/v1/statuses/{post.id}",
+        headers=headers,
+        json={"status": "edited", "visibility": "private"},
+    )
+    assert r.status_code == 422
+    with get_session() as s:
+        assert s.get(Post, post.id).visibility == "public"
+
+    r = client.put(
+        f"/api/v1/statuses/{post.id}",
+        headers=headers,
+        json={"status": "edited", "visibility": "public"},
+    )
+    assert r.status_code == 200
+    assert r.json()["visibility"] == "public"
 
 
 def test_revoke_token(client, auth_cookie):

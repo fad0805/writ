@@ -88,6 +88,31 @@ def test_edit_post_by_author(client, auth_cookie, make_post):
     assert r.json()["content"] == "edited"
 
 
+def test_edit_post_cannot_change_visibility(client, auth_cookie, make_post):
+    alice, cookie = auth_cookie("alice")
+    post = make_post(alice, content="<p>original</p>", visibility="public")
+
+    r = client.post(
+        f"/api/posts/{post.id}/edit",
+        data={"content": "<p>changed</p>", "visibility": "followers"},
+        cookies=cookie,
+    )
+    assert r.status_code == 400
+    with get_session() as s:
+        saved = s.get(Post, post.id)
+        assert saved.visibility == "public"
+        assert saved.content == "<p>original</p>"
+
+    # 현재 공개 범위와 같은 값을 보내는 것은 허용한다.
+    r = client.post(
+        f"/api/posts/{post.id}/edit",
+        data={"content": "<p>edited</p>", "visibility": "public"},
+        cookies=cookie,
+    )
+    assert r.status_code == 200
+    assert r.json()["visibility"] == "public"
+
+
 def test_edit_post_media_only_allowed(client, auth_cookie, make_post):
     alice, cookie = auth_cookie("alice")
     post = make_post(alice, content="")

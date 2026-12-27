@@ -193,6 +193,11 @@ def _do_edit_post(s, post, user, content, summary, visibility=None, is_sensitive
         raise HTTPException(status_code=400, detail="Content cannot be empty")
     if post.summary and post.summary.startswith("[관리자 강제] ") and not summary.startswith("[관리자 강제] "):
         raise HTTPException(status_code=403, detail="관리자가 강제한 CW는 수정할 수 없습니다")
+    if visibility is not None and visibility != (post.visibility or "public"):
+        raise HTTPException(
+            status_code=400,
+            detail="공개 설정은 수정할 수 없습니다. 삭제 후 다시 작성해 주세요.",
+        )
     old_content = post.content or ""
     old_summary = post.summary or ""
     old_visibility = post.visibility or "public"
@@ -206,8 +211,6 @@ def _do_edit_post(s, post, user, content, summary, visibility=None, is_sensitive
     mentioned_ids = resolve_handles_to_ids(mentioned_handles, resolve_remote=False)
     post.mentioned_user_ids = mentioned_ids
     post.summary = summary
-    if visibility is not None:
-        post.visibility = visibility
     if is_sensitive is not None:
         post.is_sensitive = is_sensitive
     _sync_post_tags(post, s)
@@ -352,7 +355,13 @@ def api_get_post_edits(request: Request, post_id: int):
 
 
 @posts_router.post("/posts/{post_id}/edit")
-def api_edit_post(request: Request, post_id: int, content: str = Form(""), summary: str = Form("")):
+def api_edit_post(
+    request: Request,
+    post_id: int,
+    content: str = Form(""),
+    summary: str = Form(""),
+    visibility: str | None = Form(None),
+):
     user = require_active_auth(request)
     with get_session() as s:
         post = s.query(Post).filter_by(id=post_id).first()
@@ -360,7 +369,7 @@ def api_edit_post(request: Request, post_id: int, content: str = Form(""), summa
             raise HTTPException(status_code=404, detail="Post not found")
         if post.author_id != user.id:
             raise HTTPException(status_code=403, detail="Cannot edit this post")
-        _do_edit_post(s, post, user, content, summary)
+        _do_edit_post(s, post, user, content, summary, visibility=visibility)
         return _post_json(post, s, user)
 
 
