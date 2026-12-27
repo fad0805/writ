@@ -1196,6 +1196,15 @@ img.custom-emoji:hover {
   margin-bottom: 4px;
 }
 
+.post-actions-dropdown.post-actions-dropdown-portal {
+  position: fixed;
+  top: auto;
+  bottom: auto;
+  left: auto;
+  right: auto;
+  margin-bottom: 0;
+}
+
 .post-actions-dropdown-item {
   display: flex;
   align-items: center;
@@ -1366,7 +1375,24 @@ body:has(.reply-modal-backdrop.active),
 body:has(.shortcut-help-backdrop.active),
 body:has(.mobile-composer-overlay),
 body:has(.mobile-more-overlay),
-body:has(.modal-overlay) {
+body:has(.modal-overlay),
+body:has(.emoji-picker-dropdown),
+body:has(.post-actions-dropdown) {
+  overflow: hidden;
+}
+
+body:has(.emoji-picker-dropdown) .main-content,
+body:has(.post-actions-dropdown) .main-content,
+body:has(.emoji-picker-dropdown) .sidebar,
+body:has(.post-actions-dropdown) .sidebar,
+body:has(.emoji-picker-dropdown) .right-sidebar,
+body:has(.post-actions-dropdown) .right-sidebar,
+body:has(.emoji-picker-dropdown) .deck-columns,
+body:has(.post-actions-dropdown) .deck-columns,
+body:has(.emoji-picker-dropdown) .deck-column-posts,
+body:has(.post-actions-dropdown) .deck-column-posts,
+body:has(.emoji-picker-dropdown) .deck-column-detail-body,
+body:has(.post-actions-dropdown) .deck-column-detail-body {
   overflow: hidden;
 }
 

@@ -1,5 +1,6 @@
 "use client";
-import React, { useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { FaBookmark, FaRegBookmark } from "react-icons/fa6";
 import { PostData, User } from "@/lib/api";
 import Icon from "./Icon";
@@ -31,13 +32,49 @@ export default React.memo(function PostActions({ post, currentUser, liked, likes
   onReport: () => void;
 }) {
   const moreRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+
+  const updateMenuPos = useCallback(() => {
+    if (!buttonRef.current) return;
+    const rect = buttonRef.current.getBoundingClientRect();
+    const menuRect = dropdownRef.current?.getBoundingClientRect();
+    const menuHeight = menuRect && menuRect.height > 0 ? menuRect.height : 200;
+    const menuWidth = menuRect && menuRect.width > 0 ? menuRect.width : 180;
+    const gap = 4;
+    const edge = 8;
+    const spaceAbove = rect.top - gap - edge;
+    const spaceBelow = window.innerHeight - rect.bottom - gap - edge;
+    const openBelow = spaceAbove < menuHeight && spaceAbove < spaceBelow;
+    const rawTop = openBelow ? rect.bottom + gap : rect.top - gap - menuHeight;
+    const top = Math.max(edge, Math.min(rawTop, window.innerHeight - menuHeight - edge));
+    const left = Math.max(edge, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - edge));
+    setMenuPos({ top, left });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!showMoreActions) {
+      setMenuPos(null);
+      return;
+    }
+    updateMenuPos();
+    const frame = requestAnimationFrame(updateMenuPos);
+    window.addEventListener("scroll", updateMenuPos, true);
+    window.addEventListener("resize", updateMenuPos);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", updateMenuPos, true);
+      window.removeEventListener("resize", updateMenuPos);
+    };
+  }, [showMoreActions, updateMenuPos]);
 
   useEffect(() => {
     if (!showMoreActions) return;
     const onDown = (event: MouseEvent) => {
-      if (moreRef.current && !moreRef.current.contains(event.target as Node)) {
-        onToggleMore();
-      }
+      const target = event.target as Node;
+      if (moreRef.current?.contains(target) || dropdownRef.current?.contains(target)) return;
+      onToggleMore();
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onToggleMore();
@@ -79,11 +116,16 @@ export default React.memo(function PostActions({ post, currentUser, liked, likes
       </button>
       {moreActionsVisible && (
         <div className="post-actions-more" ref={moreRef} onClick={(e) => e.stopPropagation()}>
-          <button onClick={onToggleMore} className="action-btn post-actions-more-btn">
+          <button ref={buttonRef} onClick={onToggleMore} className="action-btn post-actions-more-btn">
             <Icon name="more_horizontal" />
           </button>
-          {showMoreActions && (
-            <div className="post-actions-dropdown">
+          {showMoreActions && menuPos && typeof document !== "undefined" && createPortal(
+            <div
+              ref={dropdownRef}
+              className="post-actions-dropdown post-actions-dropdown-portal"
+              style={{ top: menuPos.top, left: menuPos.left }}
+              onClick={(e) => e.stopPropagation()}
+            >
               <ShareButton url={post.author?.username?.includes('@') && remoteUrl ? remoteUrl : (post.number ? `/@${post.author.username}/${post.number}` : `/post/${post.id}`)} className="post-actions-dropdown-item" />
               {post.is_mine && post.visibility !== "mention" && (
                 <button onClick={() => { onToggleMore(); onTogglePin(); }} className="post-actions-dropdown-item">
@@ -110,7 +152,8 @@ export default React.memo(function PostActions({ post, currentUser, liked, likes
                   <Icon name="flag" /> 신고
                 </button>
               )}
-            </div>
+            </div>,
+            document.body
           )}
         </div>
       )}
