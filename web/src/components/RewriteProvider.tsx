@@ -23,6 +23,7 @@ export interface RewritePayload {
   initialContent: string;
   initialSummary?: string;
   initialMedia?: RewriteMedia[];
+  beforeSubmit?: () => Promise<void> | void;
   onDone?: (newPost?: PostData) => void;
 }
 
@@ -61,6 +62,7 @@ export function RewriteProvider({ children }: { children: ReactNode }) {
           initialSummary={payload.initialSummary ?? ""}
           initialVisibility={payload.post.visibility}
           initialMedia={payload.initialMedia ?? []}
+          beforeSubmit={payload.beforeSubmit}
           onClose={close}
           onDone={(newPost) => {
             const onDone = payload.onDone;

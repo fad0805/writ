@@ -14,7 +14,7 @@ import { storageGet, storageRemove, storageSet } from "@/lib/storage";
 
 const MAX_LENGTH = 500;
 
-export default function PostForm({ parentId, onDone, placeholder, initialContent, initialVisibility, shareUrl, parentSummary, initialSummary, initialMedia }: { parentId?: number; onDone?: (post?: PostData) => void; placeholder?: string; initialContent?: string; initialVisibility?: string; shareUrl?: string; parentSummary?: string | null; initialSummary?: string | null; initialMedia?: { url: string; type: string; alt?: string }[] }) {
+export default function PostForm({ parentId, onDone, placeholder, initialContent, initialVisibility, shareUrl, parentSummary, initialSummary, initialMedia, beforeSubmit }: { parentId?: number; onDone?: (post?: PostData) => void; placeholder?: string; initialContent?: string; initialVisibility?: string; shareUrl?: string; parentSummary?: string | null; initialSummary?: string | null; initialMedia?: { url: string; type: string; alt?: string }[]; beforeSubmit?: () => Promise<void> | void }) {
   const draftKey = `draft_${parentId || "new"}`;
   // 임시저장은 최초 마운트 때 한 번만 읽는다. 렌더마다 localStorage를
   // 파싱하면 큰 드래프트가 있을 때 입력/모달 반응이 느려진다.
@@ -197,6 +197,7 @@ export default function PostForm({ parentId, onDone, placeholder, initialContent
     if (submitting || (!content.trim() && mediaItems.length === 0)) return;
     setSubmitting(true);
     try {
+      if (beforeSubmit) await beforeSubmit();
       const uploaded = mediaItems.filter(m => !m.file).map(m => ({ url: m.url, type: m.type, alt: m.alt || "" }));
       const filesToUpload = mediaItems.filter(m => m.file);
       if (filesToUpload.length > 0) {

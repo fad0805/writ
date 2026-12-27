@@ -413,6 +413,37 @@ const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onRepl
   const handleRewrite = async () => {
     const stripped = (post.content || "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
     const media = (post.media_attachments || []).map((m) => ({ url: m.url, type: m.type || "image", alt: m.alt || "" }));
+    // 삭제 직후 이 카드가 언마운트되므로 모달은 목록 바깥(레이아웃)에서 띄운다.
+    if (rewrite) {
+      // 삭제 응답을 기다리지 않고 모달을 먼저 띄운다. 삭제 요청은 뒤에서
+      // 진행되고, 저장 직전에 완료만 보장한다. 사용자가 글을 고치는 동안
+      // 삭제가 끝나므로 저장 시에는 일반 글쓰기와 같은 생성 요청만 남는다.
+      let deleteError: unknown = null;
+      const deletePromise = api.deletePost(post.id, true).then(
+        () => {
+          if (onDelete) onDelete(post);
+          else if (onUpdate) onUpdate(post);
+        },
+        (err) => {
+          deleteError = err;
+        },
+      );
+      rewrite.openRewrite({
+        post,
+        initialContent: stripped,
+        initialSummary: post.summary || "",
+        initialMedia: media,
+        beforeSubmit: async () => {
+          await deletePromise;
+          if (deleteError) throw new Error("삭제에 실패했습니다. 다시 시도해주세요.");
+        },
+        onDone: (newPost) => {
+          if (newPost && post.reply_context) onReply?.(newPost);
+          else if (newPost && onUpdate) onUpdate(post, newPost);
+        },
+      });
+      return;
+    }
     try {
       await api.deletePost(post.id, true);
     } catch {
@@ -421,23 +452,10 @@ const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onRepl
     }
     if (onDelete) onDelete(post);
     else if (onUpdate) onUpdate(post);
-    // 삭제 직후 이 카드가 언마운트되므로 모달은 목록 바깥(레이아웃)에서 띄운다.
-    if (rewrite) {
-      rewrite.openRewrite({
-        post,
-        initialContent: stripped,
-        initialSummary: post.summary || "",
-        initialMedia: media,
-        onDone: (newPost) => {
-          if (newPost && post.reply_context) onReply?.(newPost);
-        },
-      });
-    } else {
-      setRewriteContent(stripped);
-      setRewriteSummary(post.summary || "");
-      setRewriteMedia(media);
-      setShowRewrite(true);
-    }
+    setRewriteContent(stripped);
+    setRewriteSummary(post.summary || "");
+    setRewriteMedia(media);
+    setShowRewrite(true);
   };
 
   const closeRewrite = () => {
@@ -560,7 +578,7 @@ const PostCard = React.memo(function PostCard({ post, onUpdate, onDelete, onRepl
         />
       )}
       {!readonly && showRewrite && (
-        <RewriteModal post={post} initialContent={rewriteContent ?? undefined} initialSummary={rewriteSummary} initialVisibility={post.visibility} initialMedia={rewriteMedia} onClose={closeRewrite} onDone={(newPost) => { if (newPost && post.reply_context) onReply?.(newPost); else if (onUpdate) onUpdate(post); }} />
+        <RewriteModal post={post} initialContent={rewriteContent ?? undefined} initialSummary={rewriteSummary} initialVisibility={post.visibility} initialMedia={rewriteMedia} onClose={closeRewrite} onDone={(newPost) => { if (newPost && post.reply_context) onReply?.(newPost); else if (onUpdate) onUpdate(post, newPost); }} />
       )}
     </>
   );
