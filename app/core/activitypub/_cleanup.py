@@ -4,7 +4,6 @@ import logging
 import re
 
 from sqlalchemy import or_
-from sqlalchemy.exc import IntegrityError
 
 from app.core.activitypub._fetch_http import _fetch_actor_status
 from app.db.database import get_session
@@ -34,8 +33,11 @@ from app.models import (
     Report,
     SeriesFollow,
     SeriesMute,
+    TagFollow,
     User,
     UserBlock,
+    UserList,
+    UserListMember,
     UserMute,
     Vote,
 )
@@ -66,6 +68,7 @@ _REMOTE_USER_CLEANUP_DAYS = 30
 def _cleanup_remote_data():
     """Clean up expired media and old processed activities only. Remote posts are kept."""
     cutoff = datetime.datetime.now(datetime.UTC)
+    candidate_ids: list[int] = []
     try:
         with get_session() as s:
             # Clean old processed activities (dedup tracking)
@@ -84,29 +87,27 @@ def _cleanup_remote_data():
                 User.is_remote == True,
                 User.created_at < user_cutoff,
             ).all()
-            removed = 0
             for u in stale_remotes:
                 follows = s.query(Follow).filter(
                     (Follow.follower_id == u.id) | (Follow.following_id == u.id)
                 ).count()
                 posts = s.query(Post).filter_by(author_id=u.id).count()
                 if follows == 0 and posts == 0:
-                    try:
-                        # Follow/Post 외에도 Report, Like, Boost, Notification 등
-                        # 다른 테이블이 아직 이 유저를 참조할 수 있다. savepoint로
-                        # 격리해 실패해도 전체 정리 트랜잭션이 깨지지 않게 하고,
-                        # 참조가 남은 유저는 이번엔 건너뛴다.
-                        with s.begin_nested():
-                            s.delete(u)
-                            s.flush()
-                        removed += 1
-                    except IntegrityError:
-                        continue
-            if removed:
-                logger.info("Cleaned %d stale remote users", removed)
+                    candidate_ids.append(u.id)
             s.commit()
     except Exception as e:
         logger.error("Failed to cleanup remote data: %s", e, exc_info=True)
+        return
+
+    # Report/Like/UserBlock/Notification 등 다른 테이블의 참조까지 정리하는
+    # 공통 삭제 경로를 사용한다. 직접 users 행만 지우면 FK 오류가 나고
+    # 고아 레코드가 남는다.
+    removed = 0
+    for user_id in candidate_ids:
+        if _purge_remote_user(user_id):
+            removed += 1
+    if removed:
+        logger.info("Cleaned %d stale remote users", removed)
 
 
 def _rewrite_mentions_for_remote_actor(s, remote_url: str, handle: str, author_id: int) -> None:
@@ -223,6 +224,20 @@ def _purge_remote_user(user_id: int) -> bool:
             ).delete(synchronize_session=False)
             s.query(SeriesFollow).filter_by(user_id=user_id).delete(synchronize_session=False)
             s.query(SeriesMute).filter_by(user_id=user_id).delete(synchronize_session=False)
+            s.query(TagFollow).filter_by(user_id=user_id).delete(synchronize_session=False)
+            owned_list_ids = [
+                lid for (lid,) in s.query(UserList.id).filter_by(user_id=user_id).all()
+            ]
+            if owned_list_ids:
+                s.query(UserListMember).filter(
+                    UserListMember.list_id.in_(owned_list_ids)
+                ).delete(synchronize_session=False)
+                s.query(UserList).filter(UserList.id.in_(owned_list_ids)).delete(
+                    synchronize_session=False
+                )
+            s.query(UserListMember).filter_by(member_id=user_id).delete(
+                synchronize_session=False
+            )
             s.query(KeywordMute).filter_by(user_id=user_id).delete(synchronize_session=False)
             s.query(EpisodeView).filter_by(user_id=user_id).delete(synchronize_session=False)
             s.query(EpisodeDraft).filter_by(user_id=user_id).delete(synchronize_session=False)

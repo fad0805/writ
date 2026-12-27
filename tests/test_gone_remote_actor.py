@@ -5,10 +5,16 @@
 실패로 데이터를 잃지 않는 것이 핵심이다.
 """
 
+import datetime
+
 import pytest
 
 import app.core.activitypub._cleanup as cleanup_mod
-from app.core.activitypub._cleanup import _purge_gone_remote_actor, _purge_remote_user
+from app.core.activitypub._cleanup import (
+    _cleanup_remote_data,
+    _purge_gone_remote_actor,
+    _purge_remote_user,
+)
 from app.db.database import get_session
 from app.models import (
     Bookmark,
@@ -16,7 +22,11 @@ from app.models import (
     Like,
     Notification,
     Post,
+    Report,
     User,
+    UserBlock,
+    UserList,
+    UserListMember,
 )
 
 
@@ -82,6 +92,45 @@ def test_purge_remote_user_removes_account_posts_and_interactions(client, make_u
         "follow": 0,
         "notification": 0,
     }
+
+
+def test_stale_remote_cleanup_removes_all_references(client, make_user, make_post):
+    remote = _make_remote(username="stale@remote.test", remote_url="https://remote.test/users/stale")
+    local = make_user("stale-local")
+    local_post = make_post(local, content="<p>local post</p>")
+    with get_session() as s:
+        u = s.get(User, remote.id)
+        u.created_at = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=40)
+        s.add(Report(
+            reporter_id=remote.id,
+            target_type="post",
+            target_id=local_post.id,
+            reason="spam",
+        ))
+        s.add(Like(user_id=remote.id, post_id=local_post.id))
+        s.add(UserBlock(user_id=remote.id, target_user_id=local.id))
+        s.add(Notification(
+            user_id=local.id,
+            from_user_id=remote.id,
+            notification_type="mention",
+        ))
+        lst = UserList(user_id=local.id, title="remote list")
+        s.add(lst)
+        s.flush()
+        s.add(UserListMember(list_id=lst.id, member_id=remote.id))
+        s.commit()
+        list_id = lst.id
+
+    _cleanup_remote_data()
+
+    with get_session() as s:
+        assert s.query(User).filter_by(id=remote.id).count() == 0
+        assert s.query(Report).filter_by(reporter_id=remote.id).count() == 0
+        assert s.query(Like).filter_by(user_id=remote.id).count() == 0
+        assert s.query(UserBlock).filter_by(user_id=remote.id).count() == 0
+        assert s.query(Notification).filter_by(from_user_id=remote.id).count() == 0
+        assert s.query(UserListMember).filter_by(member_id=remote.id).count() == 0
+        assert s.query(UserList).filter_by(id=list_id).count() == 1
 
 
 def test_purge_remote_user_refuses_local_account(client, make_user):
