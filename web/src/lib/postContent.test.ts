@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { formatRelative, rewriteLinks } from "@/lib/postContent";
+import { formatRelative, rewriteLinks, buildPostContentHtml } from "@/lib/postContent";
+import type { PostData } from "@/lib/api";
 
 describe("formatRelative", () => {
   const now = 1_000_000_000_000;
@@ -57,6 +58,27 @@ describe("rewriteLinks", () => {
     const out = rewriteLinks(`x ${long}`);
     expect(out).toContain('href="https://example.com/');
     expect(out).not.toContain(`>${long}</a>`);
+  });
+});
+
+describe("buildPostContentHtml", () => {
+  const makePost = (content: string) => ({ content }) as PostData;
+
+  it("keeps remote list markup without injecting <br> around block tags", () => {
+    const content = "할 일:\n<ol><li>하나</li>\n<li>둘</li>\n</ol>";
+    const out = buildPostContentHtml(makePost(content), []);
+    expect(out).toBe("할 일:<ol><li>하나</li><li>둘</li></ol>");
+    expect(out).not.toContain("<br>");
+  });
+
+  it("still converts plain text newlines to <br>", () => {
+    const out = buildPostContentHtml(makePost("첫 줄\n둘째 줄"), []);
+    expect(out).toBe("첫 줄<br>둘째 줄");
+  });
+
+  it("preserves significant spaces in remote content", () => {
+    const out = buildPostContentHtml(makePost(".      ☆<br>    얘"), []);
+    expect(out).toBe(".      ☆<br>    얘");
   });
 });
 

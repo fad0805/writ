@@ -65,6 +65,11 @@ export function buildPostContentHtml(post: PostData, emojiList: CustomEmoji[], p
   html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
   html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
   html = html.replace(/`(.+?)`/g, '<code>$1</code>');
+  // 원격 HTML에서 블록/목록 태그 주변의 줄바꿈은 서식용 공백이므로
+  // <br>로 바꾸지 않는다. (예: </li>\n<li>, </p>\n<p>)
+  const blockTag = "ol|ul|li|blockquote|pre|h[1-6]|details|figure|figcaption|hr|div|p|br";
+  html = html.replace(new RegExp(`\\n+(?=\\s*</?(?:${blockTag})\\b)`, "gi"), "");
+  html = html.replace(new RegExp(`(</?(?:${blockTag})\\b[^>]*>)\\n+`, "gi"), "$1");
   html = html.replace(/\n/g, '<br>');
   codeBlocks.forEach((block, i) => {
     html = html.replace(`\x00CODEBLOCK_${i}\x00`, block);

@@ -994,6 +994,7 @@ input:focus {
   margin-bottom: 12px;
   line-height: 1.7;
   word-wrap: break-word;
+  white-space: pre-wrap;
 }
 .post-content .quote-inline-block,
 .mini-post-body .quote-inline-block {
@@ -4072,6 +4073,7 @@ a.remote-server-chip:hover {
 }
 .mini-post-body {
   word-break: break-word;
+  white-space: pre-wrap;
 }
 
 /* ── Notifications page ── */
