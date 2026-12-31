@@ -1041,9 +1041,14 @@ input:focus {
   border-radius: 0;
   font-size: 1em;
 }
+.post-content ul, .post-content ol {
+  margin: 2px 0;
+}
 .post-content ul {
   padding-left: 16px;
-  margin: 2px 0;
+}
+.post-content ol {
+  padding-left: 20px;
 }
 .post-content li { margin: 2px 0; }
 .code-copy-btn {
